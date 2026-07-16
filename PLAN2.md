@@ -113,8 +113,8 @@ pub struct Claims {
     pub dong: String,
     pub line_no: String,
     pub kind: TokenKind,   // 기존 — Access | Refresh
-    pub jti: String,       // 신규 — 토큰 고유 ID (UUIDv4). 개별 추적/폐기의 열쇠
-    pub sid: String,       // 신규 — 세션 ID (UUIDv4). 이 토큰이 속한 기기 세션 = rotation family
+    pub jti: String,       // 신규 — 토큰 고유 ID (UUIDv7). 개별 추적/폐기의 열쇠
+    pub sid: String,       // 신규 — 세션 ID (UUIDv7). 이 토큰이 속한 기기 세션 = rotation family
     pub iat: i64,          // 신규 — 발급 시각(unix). user-level 강제 로그아웃 watermark 비교용
     pub exp: i64,          // 기존 — 만료 시각
 }
@@ -318,3 +318,7 @@ routes에 Redis 명령을 흩뿌리지 않는다 (기존 "SQL은 routes에 inlin
 - ~~watermark 초 단위 동률~~ → **확정 (2026-07-16, 구현 계획 수립 중)**: `revoke_all`의
   watermark를 `now+1`로 저장해 같은 초에 발급된 access도 확실히 차단한다. logout-all 직후
   1초 안의 신규 로그인이 거부될 수 있는 부작용은 수용 (재시도로 즉시 복구).
+- ~~jti/sid UUID 버전~~ → **확정 (2026-07-17)**: UUIDv4 대신 **UUIDv7** (`Uuid::now_v7()`).
+  Redis 키 용도라 정렬성 이득은 없지만, ID에 발급 시각이 내장돼 로그의 jti만으로 발급
+  시점을 역추적할 수 있고(디버깅), RFC 9562 이후 신규 시스템 표준이다. 보안은 중립 —
+  JWT가 서명되므로 jti 추측은 무의미하고 발급 시각은 이미 `iat`로 공개된다.

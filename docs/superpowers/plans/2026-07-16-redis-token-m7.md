@@ -282,7 +282,7 @@ fn encode_token(
         TokenKind::Access => state.jwt_access_ttl_sec,
         TokenKind::Refresh => state.jwt_refresh_ttl_sec,
     };
-    let jti = uuid::Uuid::new_v4().to_string();
+    let jti = uuid::Uuid::now_v7().to_string();
     let now = chrono::Utc::now().timestamp();
     let claims = Claims {
         user_id: row.id,
@@ -306,7 +306,7 @@ fn issue_token_pair(state: &AppState, row: &UserRow, sid: &str) -> Result<TokenP
 }
 ```
 
-signup/login은 임시로 `let sid = uuid::Uuid::new_v4().to_string();` 후 `issue_token_pair(...)` 결과로 기존 `AuthResponse`(access+refresh body — Task 4에서 쿠키 전환) 구성. refresh 핸들러의 access 재발급은 `encode_token(&state, &row, TokenKind::Access, &claims.sid)`로 sid 유지. `jwt::exp_in`은 더 이상 발급부에서 안 쓰므로 남겨두되 호출부 정리.
+**jti/sid는 UUIDv7** (`Uuid::now_v7()`) — 시간 정렬성 + ID에 발급 시각 내장(디버깅용). `backend/Cargo.toml`의 uuid features를 `["v4", "v7"]`로 확장 (v4는 테스트 prefix용으로 유지). signup/login은 임시로 `let sid = uuid::Uuid::now_v7().to_string();` 후 `issue_token_pair(...)` 결과로 기존 `AuthResponse`(access+refresh body — Task 4에서 쿠키 전환) 구성. refresh 핸들러의 access 재발급은 `encode_token(&state, &row, TokenKind::Access, &claims.sid)`로 sid 유지. `jwt::exp_in`은 더 이상 발급부에서 안 쓰므로 남겨두되 호출부 정리.
 
 `extractor.rs` 테스트 헬퍼 `token()`도 신 필드(`jti: "j".into(), sid: "s".into(), iat: exp - ttl` 형태)로 수정 — 단언은 무변경.
 
@@ -836,7 +836,7 @@ fn user_agent(headers: &HeaderMap) -> String {
 async fn start_session(
     state: &AppState, jar: CookieJar, headers: &HeaderMap, row: UserRow,
 ) -> Result<(CookieJar, Json<AuthResponse>), AppError> {
-    let sid = uuid::Uuid::new_v4().to_string();
+    let sid = uuid::Uuid::now_v7().to_string();
     let pair = issue_token_pair(state, &row, &sid)?;
     state
         .sessions()
