@@ -53,6 +53,12 @@ pub fn build_app(state: AppState, cors_origin: HeaderValue) -> Router {
         .layer(TraceLayer::new_for_http())
 }
 
+impl AppState {
+    pub fn sessions(&self) -> auth::session::SessionStore {
+        auth::session::SessionStore::new(self.redis.clone(), self.redis_prefix.clone())
+    }
+}
+
 /// liveness: 프로세스 살아있음.
 async fn healthz() -> impl IntoResponse {
     (StatusCode::OK, "ok")
