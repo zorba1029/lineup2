@@ -53,6 +53,7 @@ mod tests {
     const SECRET: &[u8] = b"top-secret-key-of-at-least-32bytes!";
 
     fn token(kind: TokenKind, ttl: i64) -> String {
+        let exp = exp_in(ttl);
         encode(
             SECRET,
             &Claims {
@@ -60,7 +61,10 @@ mod tests {
                 dong: "101동".into(),
                 line_no: "01".into(),
                 kind,
-                exp: exp_in(ttl),
+                jti: "j".into(),
+                sid: "s".into(),
+                iat: exp - ttl,
+                exp,
             },
         )
         .unwrap()

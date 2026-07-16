@@ -111,7 +111,13 @@ async fn signup(
 
     let id = res.last_insert_id();
     let row = fetch_by_id(&state, id).await?;
-    Ok(Json(issue_tokens(&state, row)?))
+    let sid = uuid::Uuid::now_v7().to_string();
+    let pair = issue_token_pair(&state, &row, &sid)?;
+    Ok(Json(AuthResponse {
+        user: UserPublic::from(row),
+        access_token: pair.access,
+        refresh_token: pair.refresh,
+    }))
 }
 
 async fn login(
@@ -134,7 +140,13 @@ async fn login(
         return Err(AppError::Unauthorized);
     }
 
-    Ok(Json(issue_tokens(&state, row)?))
+    let sid = uuid::Uuid::now_v7().to_string();
+    let pair = issue_token_pair(&state, &row, &sid)?;
+    Ok(Json(AuthResponse {
+        user: UserPublic::from(row),
+        access_token: pair.access,
+        refresh_token: pair.refresh,
+    }))
 }
 
 async fn refresh(
@@ -147,7 +159,7 @@ async fn refresh(
         return Err(AppError::Unauthorized);
     }
     let row = fetch_by_id(&state, claims.user_id).await?;
-    let access = encode_token(&state, &row, TokenKind::Access)?;
+    let (access, _) = encode_token(&state, &row, TokenKind::Access, &claims.sid)?;
     Ok(Json(AccessOnlyResponse { access_token: access }))
 }
 
@@ -179,30 +191,45 @@ async fn fetch_by_id(state: &AppState, id: u64) -> Result<UserRow, AppError> {
     .ok_or(AppError::NotFound)
 }
 
-fn encode_token(state: &AppState, row: &UserRow, kind: TokenKind) -> Result<String, AppError> {
+#[allow(dead_code)]
+pub(crate) struct TokenPair {
+    pub access: String,
+    pub access_jti: String,
+    pub refresh: String,
+    pub refresh_jti: String,
+}
+
+fn encode_token(
+    state: &AppState,
+    row: &UserRow,
+    kind: TokenKind,
+    sid: &str,
+) -> Result<(String, String), AppError> {
     let ttl = match kind {
         TokenKind::Access => state.jwt_access_ttl_sec,
         TokenKind::Refresh => state.jwt_refresh_ttl_sec,
     };
+    let jti = uuid::Uuid::now_v7().to_string();
+    let now = chrono::Utc::now().timestamp();
     let claims = Claims {
         user_id: row.id,
         dong: row.dong.clone(),
         line_no: row.line_no.clone(),
         kind,
-        exp: jwt::exp_in(ttl),
+        jti: jti.clone(),
+        sid: sid.to_string(),
+        iat: now,
+        exp: now + ttl,
     };
-    jwt::encode(state.jwt_secret.as_ref(), &claims)
-        .map_err(|e| AppError::Internal(anyhow::anyhow!("jwt encode failed: {e}")))
+    let token = jwt::encode(state.jwt_secret.as_ref(), &claims)
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("jwt encode failed: {e}")))?;
+    Ok((token, jti))
 }
 
-fn issue_tokens(state: &AppState, row: UserRow) -> Result<AuthResponse, AppError> {
-    let access = encode_token(state, &row, TokenKind::Access)?;
-    let refresh = encode_token(state, &row, TokenKind::Refresh)?;
-    Ok(AuthResponse {
-        user: UserPublic::from(row),
-        access_token: access,
-        refresh_token: refresh,
-    })
+fn issue_token_pair(state: &AppState, row: &UserRow, sid: &str) -> Result<TokenPair, AppError> {
+    let (access, access_jti) = encode_token(state, row, TokenKind::Access, sid)?;
+    let (refresh, refresh_jti) = encode_token(state, row, TokenKind::Refresh, sid)?;
+    Ok(TokenPair { access, access_jti, refresh, refresh_jti })
 }
 
 /// MySQL UNIQUE constraint 위반(코드 1062 / SQLSTATE 23000)을 409 Conflict로 변환.

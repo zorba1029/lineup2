@@ -25,7 +25,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 dotenvy            = "0.15"
 validator          = { version = "0.18", features = ["derive"] }
 redis              = { version = "0.27", features = ["tokio-comp", "connection-manager"] }
-uuid               = { version = "1", features = ["v4"] }
+uuid               = { version = "1", features = ["v4", "v7"] }
 axum-extra         = { version = "0.9", features = ["cookie"] }
 time               = "0.3"
 
