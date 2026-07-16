@@ -87,4 +87,26 @@ prefix 헬퍼 경유(우회 없음). Minor 4건은 최종 리뷰 triage로 이�
 
 ---
 
+## Task 4. httpOnly 쿠키 발급 + login/signup 세션 생성 (M7-c 전반) — `f5fb9bb` + 수정 `fef2b6a`
+
+목표: refresh 토큰을 body에서 httpOnly 쿠키로 옮기고(ADR-2), 로그인/가입 시 Redis 세션을 실제로
+생성한다. 이 시점부터 서버가 "어떤 기기가 로그인 중인지" 안다.
+
+- `auth/cookie.rs` 신설 — `build_refresh_cookie`: `HttpOnly + SameSite=Lax + Path=/api/v1/auth +
+  Max-Age=refresh TTL`, `Secure`/`Domain`은 설정 조건부. 속성 회귀 방지 unit 테스트 3종
+- `AuthResponse`에서 `refreshToken` 제거 — body는 `{ user, accessToken }`만
+- `start_session` 공용 헬퍼: sid(UUIDv7) 생성 → `issue_token_pair` → `SessionStore::create`
+  (device = User-Agent 200자 절단) → CookieJar에 refresh 쿠키 장착. signup/login이 공유.
+  Redis 실패 시 `?` 전파로 쿠키·토큰이 응답으로 새지 않음 (리뷰어 확인)
+- Task 2의 `TokenPair` 필드 `#[allow(dead_code)]` 2줄 제거 — 필드가 실제 소비되기 시작
+- 테스트 헬퍼 확장: `call_full`(헤더 반환 + Cookie 전송) / `set_cookie_value` / `signup_with_cookie`
+
+검증: 55/55 → 수정 후 동일 (35 unit + 6 auth + 7 offers + 3 requests + 4 session_store) · clippy clean.
+리뷰: Important 2건 → 수정 후 재리뷰 승인. ① `clear_refresh_cookie`가 `max_age(0)`과
+`make_removal()` 두 만료 메커니즘을 중첩 → make_removal 단일화 ② 통합 테스트가 쿠키 존재만
+확인 → Set-Cookie 와이어 헤더의 HttpOnly/SameSite/Path/Max-Age 단언 추가. 교훈: 빌더 unit
+테스트만으로는 부족 — 보안 속성은 실제 HTTP 응답 파이프라인을 통과한 값을 단언해야 한다.
+
+---
+
 *(이후 태스크는 리뷰 승인 시점마다 추가)*
