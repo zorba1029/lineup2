@@ -100,6 +100,8 @@ M2에서 구현한 JWT 인증은 의도적으로 **완전 stateless**다. 서버
 - **결정**: M1~M6 커밋 이력은 보존하되 **origin을 제거**했다 (2026-07-16). 첫 push 시점에
   새 GitHub repo를 만들어 origin으로 등록한다 (repo 이름은 그때 결정).
 - **결과**: impl(lineup repo)과 impl2는 이력만 공유하는 완전 독립 저장소다.
+  → 2026-07-17 **`zorba1029/lineup2`(private) 생성·origin 연결 완료.** 주요 지점(각 태스크
+  리뷰 승인)마다 push한다.
 
 ---
 
