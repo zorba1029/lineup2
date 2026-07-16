@@ -4,7 +4,7 @@
 mod common;
 
 use axum::http::{Method, StatusCode};
-use common::{call, test_app};
+use common::{call, call_full, test_app};
 use serde_json::json;
 use sqlx::MySqlPool;
 
@@ -20,10 +20,10 @@ async fn signup_login_me_roundtrip(pool: MySqlPool) {
         "unit": "101호",
         "phone": "010-1234-5678",
     });
-    let (status, body) = call(&app, Method::POST, "/api/v1/auth/signup", None, Some(&signup_body)).await;
+    let (status, _, body) = call_full(&app, Method::POST, "/api/v1/auth/signup", None, None, Some(&signup_body)).await;
     assert_eq!(status, StatusCode::OK, "signup body: {body}");
     assert!(body["accessToken"].is_string());
-    assert!(body["refreshToken"].is_string());
+    assert!(body["refreshToken"].is_null());
     assert_eq!(body["user"]["username"], "alice");
     assert_eq!(body["user"]["line_no"], "01"); // "101호" → "01" 자동 추출
 
@@ -124,4 +124,11 @@ async fn signup_with_invalid_unit_returns_400(pool: MySqlPool) {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn signup_sets_refresh_cookie_not_body(pool: MySqlPool) {
+    let app = test_app(pool).await;
+    let (_access, cookie) = common::signup_with_cookie(&app, "eve", "301호").await;
+    assert!(cookie.starts_with("refresh_token="));
 }

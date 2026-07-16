@@ -11,7 +11,7 @@
 use std::sync::Arc;
 
 use axum::body::Body;
-use axum::http::{HeaderValue, Method, Request, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, Method, Request, StatusCode};
 use axum::Router;
 use linenb_backend::{build_app, AppState};
 use serde_json::{json, Value};
@@ -116,4 +116,57 @@ pub async fn signup_other_line(
     let (status, json) = call(app, Method::POST, "/api/v1/auth/signup", None, Some(&body)).await;
     assert_eq!(status, StatusCode::OK, "signup other line failed: {json}");
     json["accessToken"].as_str().unwrap().to_string()
+}
+
+/// call + 응답 헤더 반환 + Cookie 헤더 전송 지원.
+pub async fn call_full(
+    app: &Router, method: Method, path: &str,
+    token: Option<&str>, cookie: Option<&str>, body: Option<&Value>,
+) -> (StatusCode, HeaderMap, Value) {
+    let mut builder = Request::builder().method(method).uri(path);
+    if let Some(t) = token {
+        builder = builder.header("Authorization", format!("Bearer {t}"));
+    }
+    if let Some(c) = cookie {
+        builder = builder.header("Cookie", c);
+    }
+    let req = match body {
+        Some(b) => builder
+            .header("Content-Type", "application/json")
+            .body(Body::from(serde_json::to_vec(b).unwrap()))
+            .unwrap(),
+        None => builder.body(Body::empty()).unwrap(),
+    };
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let status = resp.status();
+    let headers = resp.headers().clone();
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+    let json: Value = if bytes.is_empty() { Value::Null } else { serde_json::from_slice(&bytes).unwrap_or(Value::Null) };
+    (status, headers, json)
+}
+
+/// Set-Cookie 헤더에서 refresh_token 쿠키의 "name=value" 부분 추출.
+pub fn set_cookie_value(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .find(|s| s.starts_with("refresh_token="))
+        .and_then(|s| s.split(';').next())
+        .map(|s| s.to_string())
+}
+
+/// signup 후 (access, refresh 쿠키) 반환.
+pub async fn signup_with_cookie(app: &Router, username: &str, unit: &str) -> (String, String) {
+    let body = json!({
+        "username": username, "password": "test1234", "name": username,
+        "dong": "101동", "unit": unit,
+        "phone": format!("010-0000-{:04}", username.bytes().map(|b| b as u32).sum::<u32>() % 10000),
+    });
+    let (status, headers, json) =
+        call_full(app, Method::POST, "/api/v1/auth/signup", None, None, Some(&body)).await;
+    assert_eq!(status, StatusCode::OK, "signup '{username}' failed: {json}");
+    let access = json["accessToken"].as_str().unwrap().to_string();
+    let cookie = set_cookie_value(&headers).expect("refresh Set-Cookie 없음");
+    (access, cookie)
 }

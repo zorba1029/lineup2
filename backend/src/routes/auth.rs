@@ -2,11 +2,12 @@
 
 use axum::{
     extract::State,
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     response::IntoResponse,
     routing::{get, post},
     Json, Router,
 };
+use axum_extra::extract::cookie::CookieJar;
 use serde::{Deserialize, Serialize};
 use validator::Validate;
 
@@ -66,8 +67,6 @@ pub struct AuthResponse {
     pub user: UserPublic,
     #[serde(rename = "accessToken")]
     pub access_token: String,
-    #[serde(rename = "refreshToken")]
-    pub refresh_token: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -85,8 +84,10 @@ pub struct MeResponse {
 
 async fn signup(
     State(state): State<AppState>,
+    jar: CookieJar,
+    headers: HeaderMap,
     Json(body): Json<SignupBody>,
-) -> Result<Json<AuthResponse>, AppError> {
+) -> Result<(CookieJar, Json<AuthResponse>), AppError> {
     body.validate()
         .map_err(|e| AppError::BadRequest(e.to_string()))?;
 
@@ -111,19 +112,15 @@ async fn signup(
 
     let id = res.last_insert_id();
     let row = fetch_by_id(&state, id).await?;
-    let sid = uuid::Uuid::now_v7().to_string();
-    let pair = issue_token_pair(&state, &row, &sid)?;
-    Ok(Json(AuthResponse {
-        user: UserPublic::from(row),
-        access_token: pair.access,
-        refresh_token: pair.refresh,
-    }))
+    start_session(&state, jar, &headers, row).await
 }
 
 async fn login(
     State(state): State<AppState>,
+    jar: CookieJar,
+    headers: HeaderMap,
     Json(body): Json<LoginBody>,
-) -> Result<Json<AuthResponse>, AppError> {
+) -> Result<(CookieJar, Json<AuthResponse>), AppError> {
     body.validate()
         .map_err(|e| AppError::BadRequest(e.to_string()))?;
 
@@ -140,13 +137,7 @@ async fn login(
         return Err(AppError::Unauthorized);
     }
 
-    let sid = uuid::Uuid::now_v7().to_string();
-    let pair = issue_token_pair(&state, &row, &sid)?;
-    Ok(Json(AuthResponse {
-        user: UserPublic::from(row),
-        access_token: pair.access,
-        refresh_token: pair.refresh,
-    }))
+    start_session(&state, jar, &headers, row).await
 }
 
 async fn refresh(
@@ -180,6 +171,32 @@ async fn me(
 
 // ─────────────────────────── helpers ───────────────────────────
 
+fn user_agent(headers: &HeaderMap) -> String {
+    headers
+        .get(axum::http::header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("unknown")
+        .chars().take(200).collect()
+}
+
+/// 세션 생성 + 토큰 발급 + 쿠키 장착. signup/login 공용.
+async fn start_session(
+    state: &AppState, jar: CookieJar, headers: &HeaderMap, row: UserRow,
+) -> Result<(CookieJar, Json<AuthResponse>), AppError> {
+    let sid = uuid::Uuid::now_v7().to_string();
+    let pair = issue_token_pair(state, &row, &sid)?;
+    state
+        .sessions()
+        .create(row.id, &sid, &pair.refresh_jti, &pair.access_jti,
+                &user_agent(headers), state.jwt_refresh_ttl_sec)
+        .await?;
+    let jar = jar.add(crate::auth::cookie::build_refresh_cookie(
+        pair.refresh, state.jwt_refresh_ttl_sec,
+        state.cookie_secure, state.cookie_domain.as_deref(),
+    ));
+    Ok((jar, Json(AuthResponse { user: UserPublic::from(row), access_token: pair.access })))
+}
+
 async fn fetch_by_id(state: &AppState, id: u64) -> Result<UserRow, AppError> {
     sqlx::query_as::<_, UserRow>(
         "SELECT id, username, password_hash, name, dong, unit, line_no, phone \
@@ -193,10 +210,8 @@ async fn fetch_by_id(state: &AppState, id: u64) -> Result<UserRow, AppError> {
 
 pub(crate) struct TokenPair {
     pub access: String,
-    #[allow(dead_code)]
     pub access_jti: String,
     pub refresh: String,
-    #[allow(dead_code)]
     pub refresh_jti: String,
 }
 
