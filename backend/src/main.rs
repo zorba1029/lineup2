@@ -24,11 +24,19 @@ async fn main() -> anyhow::Result<()> {
     sqlx::migrate!("./migrations").run(&pool).await?;
     tracing::info!("migrations applied");
 
+    let redis_client = redis::Client::open(cfg.redis_url.as_str())?;
+    let redis = redis::aio::ConnectionManager::new(redis_client).await?;
+    tracing::info!("redis connected");
+
     let state = AppState {
         db: pool,
         jwt_secret: Arc::new(cfg.jwt_secret.into_bytes()),
         jwt_access_ttl_sec: cfg.jwt_access_ttl_sec,
         jwt_refresh_ttl_sec: cfg.jwt_refresh_ttl_sec,
+        redis,
+        redis_prefix: Arc::new(String::new()),
+        cookie_secure: cfg.cookie_secure,
+        cookie_domain: cfg.cookie_domain,
     };
 
     tasks::expire::spawn(state.db.clone());

@@ -30,6 +30,10 @@ pub struct AppState {
     pub jwt_secret: Arc<Vec<u8>>,
     pub jwt_access_ttl_sec: i64,
     pub jwt_refresh_ttl_sec: i64,
+    pub redis: redis::aio::ConnectionManager,
+    pub redis_prefix: Arc<String>,
+    pub cookie_secure: bool,
+    pub cookie_domain: Option<String>,
 }
 
 /// `/healthz`, `/readyz`, `/api/v1/*` + CORS + trace를 묶은 axum Router.
@@ -54,16 +58,18 @@ async fn healthz() -> impl IntoResponse {
     (StatusCode::OK, "ok")
 }
 
-/// readiness: DB 연결까지 정상.
+/// readiness: DB + Redis 연결 정상.
 async fn readyz(State(state): State<AppState>) -> impl IntoResponse {
-    match sqlx::query_scalar::<_, i64>("SELECT 1")
-        .fetch_one(&state.db)
-        .await
-    {
+    if let Err(e) = sqlx::query_scalar::<_, i64>("SELECT 1").fetch_one(&state.db).await {
+        tracing::error!(error = ?e, "db ping failed");
+        return (StatusCode::SERVICE_UNAVAILABLE, "db unavailable");
+    }
+    let mut conn = state.redis.clone();
+    match redis::cmd("PING").query_async::<String>(&mut conn).await {
         Ok(_) => (StatusCode::OK, "ready"),
         Err(e) => {
-            tracing::error!(error = ?e, "db ping failed");
-            (StatusCode::SERVICE_UNAVAILABLE, "db unavailable")
+            tracing::error!(error = ?e, "redis ping failed");
+            (StatusCode::SERVICE_UNAVAILABLE, "redis unavailable")
         }
     }
 }

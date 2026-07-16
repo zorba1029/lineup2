@@ -18,15 +18,24 @@ use serde_json::{json, Value};
 use sqlx::MySqlPool;
 use tower::ServiceExt;
 
-/// 테스트용 axum app + state. JWT 시크릿은 고정값.
-pub fn test_app(pool: MySqlPool) -> Router {
+/// 테스트용 axum app + state. JWT 시크릿 고정, Redis는 로컬 6379 + 테스트별 랜덤 prefix.
+pub async fn test_app(pool: MySqlPool) -> Router {
+    let redis_url =
+        std::env::var("REDIS_URL").unwrap_or_else(|_| "redis://localhost:6379".into());
+    let client = redis::Client::open(redis_url.as_str()).expect("redis url");
+    let redis = redis::aio::ConnectionManager::new(client)
+        .await
+        .expect("redis connect (docker compose up -d redis 필요)");
     let state = AppState {
         db: pool,
         jwt_secret: Arc::new(b"test-secret-32bytes-of-something!!!!".to_vec()),
         jwt_access_ttl_sec: 900,
         jwt_refresh_ttl_sec: 3600,
+        redis,
+        redis_prefix: Arc::new(format!("test:{}:", uuid::Uuid::new_v4())),
+        cookie_secure: false,
+        cookie_domain: None,
     };
-    // CORS는 oneshot에선 사실상 무의미 — 임의 origin.
     build_app(state, HeaderValue::from_static("http://test.local"))
 }
 

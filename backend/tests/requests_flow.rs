@@ -10,7 +10,7 @@ use sqlx::MySqlPool;
 
 #[sqlx::test(migrations = "./migrations")]
 async fn same_line_neighbor_sees_request(pool: MySqlPool) {
-    let app = test_app(pool);
+    let app = test_app(pool).await;
 
     // hong (101동 101호) 글 작성
     let hong = signup_default(&app, "hong", "101호").await;
@@ -56,7 +56,7 @@ async fn same_line_neighbor_sees_request(pool: MySqlPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn different_line_does_not_see_request(pool: MySqlPool) {
-    let app = test_app(pool);
+    let app = test_app(pool).await;
 
     let hong = signup_default(&app, "hong", "101호").await;
     let (_, created) = call(
@@ -94,7 +94,7 @@ async fn different_line_does_not_see_request(pool: MySqlPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn neighbor_cannot_patch_or_delete(pool: MySqlPool) {
-    let app = test_app(pool);
+    let app = test_app(pool).await;
 
     let hong = signup_default(&app, "hong", "101호").await;
     let (_, created) = call(

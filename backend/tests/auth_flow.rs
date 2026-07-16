@@ -10,7 +10,7 @@ use sqlx::MySqlPool;
 
 #[sqlx::test(migrations = "./migrations")]
 async fn signup_login_me_roundtrip(pool: MySqlPool) {
-    let app = test_app(pool);
+    let app = test_app(pool).await;
 
     let signup_body = json!({
         "username": "alice",
@@ -48,7 +48,7 @@ async fn signup_login_me_roundtrip(pool: MySqlPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn duplicate_username_returns_409(pool: MySqlPool) {
-    let app = test_app(pool);
+    let app = test_app(pool).await;
 
     let body = json!({
         "username": "bob",
@@ -68,7 +68,7 @@ async fn duplicate_username_returns_409(pool: MySqlPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn login_with_wrong_password_returns_401(pool: MySqlPool) {
-    let app = test_app(pool);
+    let app = test_app(pool).await;
 
     let _ = call(
         &app,
@@ -100,14 +100,14 @@ async fn login_with_wrong_password_returns_401(pool: MySqlPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn me_without_token_returns_401(pool: MySqlPool) {
-    let app = test_app(pool);
+    let app = test_app(pool).await;
     let (status, _) = call(&app, Method::GET, "/api/v1/auth/me", None, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 
 #[sqlx::test(migrations = "./migrations")]
 async fn signup_with_invalid_unit_returns_400(pool: MySqlPool) {
-    let app = test_app(pool);
+    let app = test_app(pool).await;
     let (status, _) = call(
         &app,
         Method::POST,
