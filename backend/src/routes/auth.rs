@@ -191,11 +191,12 @@ async fn fetch_by_id(state: &AppState, id: u64) -> Result<UserRow, AppError> {
     .ok_or(AppError::NotFound)
 }
 
-#[allow(dead_code)]
 pub(crate) struct TokenPair {
     pub access: String,
+    #[allow(dead_code)]
     pub access_jti: String,
     pub refresh: String,
+    #[allow(dead_code)]
     pub refresh_jti: String,
 }
 
