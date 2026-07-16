@@ -92,6 +92,15 @@ M2에서 구현한 JWT 인증은 의도적으로 **완전 stateless**다. 서버
 >   stateless지만 "무엇이 살아있나"는 모른다. → 빈도가 높고 수명이 짧은 **access**에 적합.
 > 하이브리드는 각 토큰의 성격에 맞는 쪽을 골라 쓰는 것이다.
 
+### ADR-5. 저장소 분리 — impl2는 신규 git repo
+
+- **상태**: 승인 (2026-07-16)
+- **맥락**: impl2는 impl에서 git 이력째 복사되어 origin이 동일한 `zorba1029/lineup`을
+  가리키고 있었다. 실수로 push하면 동결된 impl의 원격 저장소가 오염된다.
+- **결정**: M1~M6 커밋 이력은 보존하되 **origin을 제거**했다 (2026-07-16). 첫 push 시점에
+  새 GitHub repo를 만들어 origin으로 등록한다 (repo 이름은 그때 결정).
+- **결과**: impl(lineup repo)과 impl2는 이력만 공유하는 완전 독립 저장소다.
+
 ---
 
 ## 2. 설계 §1 — 토큰 클레임 확장 + Redis 데이터 모델
@@ -168,9 +177,9 @@ access/refresh 모두 동일 구조. `sid`가 rotation family 식별자를 겸�
     │  POST /auth/refresh              │                                   │
     │  Cookie: refresh=<JWT>           │                                   │
     ├─────────────────────────────────→│                                   │
-    │                                  │ 1. JWT 서명/만료/kind 검증          │
+    │                                  │ 1. JWT 서명/만료/kind 검증           │
     │                                  │ 2. rotation Lua script ──────────→│
-    │                                  │    [atomic] sess:{sid} 조회         │
+    │                                  │    [atomic] sess:{sid} 조회        │
     │                                  │    - 없음        → "gone"          │
     │                                  │    - jti 불일치   → "reused"        │
     │                                  │    - 일치        → cur_*_jti 교체,  │
@@ -179,8 +188,8 @@ access/refresh 모두 동일 구조. `sid`가 rotation family 식별자를 겸�
     │                                  │←──────────────────────────────────│
     │  ok:     200 {accessToken}       │ 3-a. 새 access/refresh 발급         │
     │          Set-Cookie: refresh=new │                                   │
-    │  gone:   401 + 쿠키 삭제          │ 3-b. —                            │
-    │  reused: 401 + 쿠키 삭제          │ 3-c. 세션 삭제 + cur_access_jti     │
+    │  gone:   401 + 쿠키 삭제           │ 3-b. —                            │
+    │  reused: 401 + 쿠키 삭제           │ 3-c. 세션 삭제 + cur_access_jti     │
     │←─────────────────────────────────│      denylist + user_sess 제거     │
 ```
 
@@ -293,8 +302,7 @@ routes에 Redis 명령을 흩뿌리지 않는다 (기존 "SQL은 routes에 inlin
 | M7-g | 통합 테스트 시나리오 6종 + `access-refresh-token.md` 갱신 + dev-log |
 
 기존 워크플로 유지: `feat/m7-redis-token` 브랜치에서 작업.
-**push 주의**: impl2의 remote는 impl과 동일한 `zorba1029/lineup`을 가리킨다. push/PR 전에
-remote 분리 여부(새 repo vs 같은 repo의 브랜치)를 결정할 것.
+저장소는 ADR-5에 따라 신규 repo로 분리 — origin 제거 완료, 첫 push 전에 새 GitHub repo 생성.
 
 ---
 
