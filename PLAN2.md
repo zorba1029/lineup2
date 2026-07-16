@@ -315,3 +315,6 @@ routes에 Redis 명령을 흩뿌리지 않는다 (기존 "SQL은 routes에 inlin
   생기면 `logout-all`과 동일 메커니즘(`deny:user` watermark + 전 세션 삭제) 재사용.
 - **CSRF 토큰(double-submit)**: `SameSite=Lax` + JSON 강제로 현 구조에선 충분하다고 판단.
   쿠키 범위를 넓히게 되면 재검토.
+- ~~watermark 초 단위 동률~~ → **확정 (2026-07-16, 구현 계획 수립 중)**: `revoke_all`의
+  watermark를 `now+1`로 저장해 같은 초에 발급된 access도 확실히 차단한다. logout-all 직후
+  1초 안의 신규 로그인이 거부될 수 있는 부작용은 수용 (재시도로 즉시 복구).
