@@ -129,6 +129,28 @@ async fn signup_with_invalid_unit_returns_400(pool: MySqlPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn signup_sets_refresh_cookie_not_body(pool: MySqlPool) {
     let app = test_app(pool).await;
-    let (_access, cookie) = common::signup_with_cookie(&app, "eve", "301호").await;
-    assert!(cookie.starts_with("refresh_token="));
+    let signup_body = json!({
+        "username": "eve",
+        "password": "test1234",
+        "name": "eve",
+        "dong": "101동",
+        "unit": "301호",
+        "phone": "010-4444-4444",
+    });
+    let (status, headers, body) =
+        common::call_full(&app, Method::POST, "/api/v1/auth/signup", None, None, Some(&signup_body)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body["refreshToken"].is_null());
+    // Set-Cookie 와이어 헤더에 보안 속성이 실제로 실려 나가는지 단언
+    let raw = headers
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .find(|s| s.starts_with("refresh_token="))
+        .expect("refresh Set-Cookie 없음")
+        .to_string();
+    assert!(raw.contains("HttpOnly"), "{raw}");
+    assert!(raw.contains("SameSite=Lax"), "{raw}");
+    assert!(raw.contains("Path=/api/v1/auth"), "{raw}");
+    assert!(raw.contains("Max-Age=3600"), "{raw}"); // test_app의 refresh TTL = 3600
 }

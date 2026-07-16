@@ -20,9 +20,17 @@ pub fn build_refresh_cookie(
     b.build()
 }
 
-/// 로그아웃/거부 시 즉시 만료 쿠키.
+/// 로그아웃/거부 시 즉시 만료 쿠키 (make_removal이 Max-Age=0 + 과거 Expires 설정).
 pub fn clear_refresh_cookie(secure: bool, domain: Option<&str>) -> Cookie<'static> {
-    let mut c = build_refresh_cookie(String::new(), 0, secure, domain);
+    let mut b = Cookie::build((REFRESH_COOKIE, ""))
+        .http_only(true)
+        .secure(secure)
+        .same_site(SameSite::Lax)
+        .path(COOKIE_PATH);
+    if let Some(d) = domain {
+        b = b.domain(d.to_string());
+    }
+    let mut c = b.build();
     c.make_removal();
     c
 }
