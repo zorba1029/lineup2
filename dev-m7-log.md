@@ -1,0 +1,90 @@
+# 라인이웃(옆집마켓) ─ M7 개발 로그 (Redis 토큰 수명주기)
+
+작업 기간: 2026-07-17 ~ 진행 중
+작업자: 단독 (Claude Code 협업 — Subagent-Driven Development)
+
+이 문서는 PLAN2.md(설계·ADR)와 `docs/superpowers/plans/2026-07-16-redis-token-m7.md`(구현 계획)를
+따라 진행한 M7의 실제 구현 흐름 기록이다. M1~M6은 `dev-log.md` 참조.
+
+**진행 방식**: 태스크마다 새 구현 서브에이전트가 TDD로 구현·커밋하고, 독립 리뷰 서브에이전트가
+스펙 준수 + 코드 품질을 검토한다. Critical/Important 지적은 수정 → 재리뷰 후 다음 태스크로
+넘어가며, 승인 시점마다 GitHub(`zorba1029/lineup2`)에 push한다.
+
+**마일스톤 ↔ 태스크 매핑**: M7-a=Task 1 / M7-b=Task 2·3 / M7-c=Task 4·5(전반) /
+M7-d=Task 5(후반)·6·7 / M7-e=Task 8 / M7-f=Task 9 / M7-g=Task 10
+
+---
+
+## Task 1. Redis 인프라 배선 (M7-a) — `65ae465`
+
+목표: 동작 변화 0으로 Redis를 배선만 한다. 게이트 = 기존 46개 테스트 전부 통과.
+
+- `docker-compose.yml`에 `redis:7-alpine` (linenb-redis, 6379, redis-cli ping healthcheck).
+  AOF 미사용 — 세션은 소멸 허용 데이터(재로그인 복구)라 영속화 불필요
+- 의존성 추가: `redis 0.27`(tokio-comp + connection-manager) / `uuid 1` / `axum-extra 0.9`(cookie) / `time 0.3`
+- `Config`에 `redis_url` / `cookie_secure` / `cookie_domain` + `.env.example` 반영
+- `AppState`에 `redis: ConnectionManager` / `redis_prefix: Arc<String>`(운영 `""`) /
+  cookie 설정 2종. `/readyz`가 DB → Redis 순으로 검사 (실패 시 503)
+- `tests/common::test_app`이 `async fn`으로 — 테스트마다 `test:{uuid}:` 랜덤 prefix로
+  Redis 키스페이스 격리 (병렬 테스트 오염 방지). 호출부 15곳 `.await` 일괄 수정
+
+검증: 46/46 통과 · clippy clean · `redis-cli ping` → PONG.
+리뷰: 승인 (이슈 0건). Minor 2건은 최종 리뷰 triage로 이월 — readyz의 ConnectionManager
+clone 변수명(`conn`) 혼동 여지, 통합 테스트의 라이브 Redis 의존(기존 sqlx::test 관례와 동일).
+
+사전 정리(컨트롤러): impl 시절의 정지된 `linenb-mysql` 컨테이너 제거(이름 충돌),
+`.superpowers/`·`.omc/` gitignore, M6 산출물 문서 3건 별도 커밋(`1ed17c3`) —
+에이전트의 `git add -A`에 잡파일이 휩쓸리지 않도록.
+
+---
+
+## Task 2. JWT 클레임 확장 — jti/sid/iat (M7-b 전반) — `8e3d07b` + 수정 `bb15642`
+
+목표: `Claims`에 `jti`(토큰 고유 ID) / `sid`(세션=rotation family) / `iat`(발급 시각) 추가.
+Redis 저장은 아직 없음 — 발급 헬퍼만 재구성.
+
+- `Claims { user_id, dong, line_no, kind, jti, sid, iat, exp }` — access/refresh 동일 구조
+- **jti/sid는 UUIDv7** (`Uuid::now_v7()`) — 사용자 결정(PLAN2 §7): ID에 발급 시각이 내장돼
+  로그의 jti만으로 발급 시점 역추적 가능. Redis 키 용도라 정렬성 이득은 없고 보안은 중립
+- `encode_token(state, row, kind, sid) -> (token, jti)` + `issue_token_pair -> TokenPair`
+  — `iat`/`exp`를 같은 `now`에서 계산 (기존 `exp_in`의 독립 `Utc::now()` 호출 제거 효과)
+- login/signup은 임시 throwaway sid, refresh는 `claims.sid` 유지 (Task 4~5에서 Redis 연결)
+- TDD: `claims_carry_jti_sid_iat` RED(컴파일 에러) → GREEN
+
+검증: 47/47 (신규 1) · clippy clean.
+리뷰: Important 1건 — `#[allow(dead_code)]`를 `TokenPair` 구조체 전체에 걸어 사용 중인
+필드의 죽은 코드 감지까지 꺼버림. **필드 단위로 축소**(`access_jti`/`refresh_jti`만)하는
+수정 후 재리뷰 승인. 교훈: 임시 allow는 최소 범위로 — 구조체 레벨 allow는 미래의 회귀를 가린다.
+
+---
+
+## Task 3. SessionStore — Redis 세션 스토어 모듈 (M7-b 후반) — `376ae0b`
+
+목표: Redis 키 4종의 유일한 접근 지점 `auth/session.rs`. Redis 명령을 모듈 밖으로 내보내지
+않는다 (키 스키마 정합성 캡슐화 — SQL inline 관례와 다른 결정, PLAN2 §5.2).
+
+- 키: `sess:{sid}` HASH / `user_sess:{uid}` SET / `deny:jti:{jti}` / `deny:user:{uid}` —
+  전부 `redis_prefix` 헬퍼 경유
+- `rotate()` = **Lua compare-and-swap**: EXISTS → cur_refresh_jti 비교 → HSET(jti 교체) +
+  HINCRBY(rotations) + EXPIRE(rolling TTL)를 한 스크립트로 원자화.
+  결과 `RotateOutcome::{Ok, Reused, Gone}` — 재사용 감지(Task 5)의 기반
+- `revoke()`는 삭제된 세션의 `cur_access_jti` 반환(호출자가 denylist 등록), 멱등
+- `revoke_all()` = 전 세션 삭제 + `deny:user` watermark / `is_access_denied()` =
+  EXISTS + watermark 비교를 파이프라인 1 round-trip
+- `list()`는 죽은 sid를 SET에서 lazy 정리, `last_used_at` 내림차순
+- `error.rs`: `ServiceUnavailable`(503) + `From<redis::RedisError>` — **fail-closed** 원칙
+- 전용 테스트 `tests/session_store.rs` 4종 (MySQL 불필요): rotation ok/reused/gone,
+  revoke 멱등 + access_jti 반환, list/owner/revoke_all + watermark, denylist
+- 편차: `sort_by` → `sort_by_key(Reverse(...))` (clippy 지적, 의미 동일)
+
+검증: session_store 4/4 · 전체 51/51 · clippy clean.
+리뷰(opus, 동시성 집중): **승인, Critical/Important 0건**. 핵심 확인 — rotate CAS는 검증·교체가
+전부 Lua 안(단일 스레드 실행)이라 클라이언트 TOCTOU 없음, create는 MULTI/EXEC, 키 4종 전부
+prefix 헬퍼 경유(우회 없음). Minor 4건은 최종 리뷰 triage로 이월: ① revoke_all의 TTL u64 캐스트에
+`.max(1)` 가드 부재(deny_access와 비대칭) ② revoke 멱등성은 순차 한정(동시 호출 시 둘 다 Some —
+결과는 무해) ③ list lazy 정리의 안전성이 "sid는 UUID" 호출자 관례에 의존 ④ `parse().unwrap_or(0)`이
+손상 데이터를 조용히 0으로 강제(plan-mandated).
+
+---
+
+*(이후 태스크는 리뷰 승인 시점마다 추가)*

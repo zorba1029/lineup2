@@ -1602,7 +1602,7 @@ M7에서 stateless 한계를 다음과 같이 해소했다. 설계 근거는 `PL
 - **extractor**: JWT 검증 후 denylist/watermark 1 round-trip 검사, Redis 장애 시 503 fail-closed
 ```
 
-`dev-log.md` 말미에 M7 항목 추가 (기존 로그 톤으로): 날짜, 태스크 1~10 요약, 최종 테스트 수, 배운 점(Lua CAS, watermark 초 단위 이슈와 `now+1` 처리).
+`dev-m7-log.md`(태스크별로 이미 단계 기록 중) 말미에 최종 정리 추가: 총평, 최종 테스트 수, 배운 점(Lua CAS, watermark 초 단위 이슈와 `now+1` 처리). `dev-log.md`에는 "M7은 dev-m7-log.md 참조" 한 줄만 추가.
 
 - [ ] **Step 4: 최종 커밋 + main 머지**
 
