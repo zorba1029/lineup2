@@ -3,7 +3,6 @@
 use axum::{
     extract::State,
     http::{HeaderMap, StatusCode},
-    response::IntoResponse,
     routing::{get, post},
     Json, Router,
 };
@@ -194,9 +193,27 @@ async fn refresh_inner(
     }
 }
 
-async fn logout() -> impl IntoResponse {
-    // MVP: stateless JWT — 클라이언트에서 토큰만 폐기. 서버는 204만 돌려준다.
-    StatusCode::NO_CONTENT
+/// 로그아웃 — access가 만료됐어도 동작해야 하므로 인증을 강제하지 않고 쿠키로 세션 식별.
+async fn logout(
+    State(state): State<AppState>,
+    jar: CookieJar,
+) -> Result<(CookieJar, StatusCode), AppError> {
+    if let Some(cookie) = jar.get(crate::auth::cookie::REFRESH_COOKIE) {
+        // 서명이 깨졌거나 만료여도 조용히 무시 — 로그아웃은 멱등
+        if let Ok(claims) = jwt::decode(state.jwt_secret.as_ref(), cookie.value()) {
+            if claims.kind == TokenKind::Refresh {
+                let sessions = state.sessions();
+                if let Some(revoked) = sessions.revoke(&claims.sid).await? {
+                    sessions
+                        .deny_access(&revoked.cur_access_jti, state.jwt_access_ttl_sec)
+                        .await?;
+                }
+            }
+        }
+    }
+    let jar = jar.add(crate::auth::cookie::clear_refresh_cookie(
+        state.cookie_secure, state.cookie_domain.as_deref()));
+    Ok((jar, StatusCode::NO_CONTENT))
 }
 
 async fn me(

@@ -51,3 +51,24 @@ async fn refresh_without_cookie_is_401(pool: MySqlPool) {
     let (s, _, _) = call_full(&app, Method::POST, "/api/v1/auth/refresh", None, None, None).await;
     assert_eq!(s, StatusCode::UNAUTHORIZED);
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn logout_invalidates_refresh_and_access(pool: MySqlPool) {
+    let app = test_app(pool).await;
+    let (access, cookie) = signup_with_cookie(&app, "bye", "301호").await;
+
+    // 로그아웃 (쿠키 + access 헤더)
+    let (s, headers, _) =
+        call_full(&app, Method::POST, "/api/v1/auth/logout", Some(&access), Some(&cookie), None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let removal = set_cookie_value(&headers).expect("removal Set-Cookie 없음");
+    assert_eq!(removal, "refresh_token=");
+
+    // refresh 재사용 → 401
+    let (s, _, _) = call_full(&app, Method::POST, "/api/v1/auth/refresh", None, Some(&cookie), None).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+
+    // 폐기된 access로 보호 API → 401 (denylist)
+    let (s, _, _) = call_full(&app, Method::GET, "/api/v1/auth/me", Some(&access), None, None).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+}
