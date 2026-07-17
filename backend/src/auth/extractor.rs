@@ -16,6 +16,9 @@ pub struct AuthUser {
     pub user_id: u64,
     pub dong: String,
     pub line_no: String,
+    pub jti: String,
+    pub sid: String,
+    pub iat: i64,
 }
 
 /// 헤더 + 시크릿으로부터 `AuthUser`를 추출. 핵심 로직 분리(테스트용).
@@ -33,6 +36,9 @@ fn extract(headers: &HeaderMap, secret: &[u8]) -> Result<AuthUser, AppError> {
         user_id: claims.user_id,
         dong: claims.dong,
         line_no: claims.line_no,
+        jti: claims.jti,
+        sid: claims.sid,
+        iat: claims.iat,
     })
 }
 
@@ -41,7 +47,12 @@ impl FromRequestParts<AppState> for AuthUser {
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
-        extract(&parts.headers, state.jwt_secret.as_ref())
+        let user = extract(&parts.headers, state.jwt_secret.as_ref())?;
+        // fail-closed: Redis 오류는 From<RedisError>가 503으로 변환
+        if state.sessions().is_access_denied(&user.jti, user.user_id, user.iat).await? {
+            return Err(AppError::Unauthorized);
+        }
+        Ok(user)
     }
 }
 
