@@ -109,4 +109,29 @@ prefix 헬퍼 경유(우회 없음). Minor 4건은 최종 리뷰 triage로 이�
 
 ---
 
+## Task 5. refresh rotation + 재사용 감지 (M7-c 후반 + M7-d 전반) — `f522772`
+
+목표: refresh를 1회용으로 (rotation). 이미 회전된 옛 토큰이 오면 탈취 신호로 보고 세션
+계열(family) 전체를 폐기한다 — RFC 9700의 재사용 감지 패턴.
+
+- `POST /auth/refresh` 전면 교체: 쿠키 입력 → 서명/kind 검증 → `SessionStore::rotate`(Lua CAS)
+  → Ok면 새 access(body) + 새 refresh(Set-Cookie), `RefreshBody` DTO 삭제
+- **Reused** → `revoke(sid)` + 그 세션의 `cur_access_jti`를 denylist 등록(TTL=access TTL) +
+  `tracing::warn`(user_id/sid만 — 토큰 값 로그 금지) + 401 `token_reuse_detected`
+- 에러 경로 쿠키 처리를 위해 outer `refresh() -> Response` + `refresh_inner() -> Result` 구조:
+  401 계열(Unauthorized/ReuseDetected)에만 removal 쿠키, 503(Redis 다운)은 쿠키 보존
+- 테스트 3종 (`tests/token_flow.rs`): rotation 성공(쿠키 회전 + 새 access로 /me), 재사용 →
+  **최신 쿠키까지 거부**(family 전멸 증명), 쿠키 없음 401
+- 여담: 첫 구현 에이전트가 API 세션 만료로 중단 → 미커밋 작업(error variant + 테스트 파일)을
+  두 번째 에이전트가 검수·승계해 완성. SDD 원장 덕에 유실 없이 재개
+
+검증: 58/58 (55 + token_flow 3) · clippy clean.
+리뷰(opus, 보안 집중): **승인, Critical/Important 0건**. 핵심 확인 — 토큰을 CAS 전에 발급하지만
+실패 분기에서 pair가 drop되어 응답/로그 어디에도 새지 않음, Reused 200 응답 경로 없음,
+revoke의 동시 호출 None 처리 무패닉. Minor 2건 이월: ① 유효 서명 + 삭제된 유저의 refresh가
+404로 떨어지며 removal 쿠키 미발급 (브리프의 실패 계약 밖 엣지) ② session.rs의
+`unwrap_or(0)` — Task 3 리뷰와 중복 지적.
+
+---
+
 *(이후 태스크는 리뷰 승인 시점마다 추가)*
