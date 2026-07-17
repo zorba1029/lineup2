@@ -10,6 +10,9 @@ pub struct Config {
     pub jwt_refresh_ttl_sec: i64,
     pub bind_addr: String,
     pub cors_origin: String,
+    pub redis_url: String,
+    pub cookie_secure: bool,
+    pub cookie_domain: Option<String>,
 }
 
 pub fn load() -> anyhow::Result<Config> {
@@ -20,6 +23,9 @@ pub fn load() -> anyhow::Result<Config> {
         jwt_refresh_ttl_sec: parse_or("JWT_REFRESH_TTL_SEC", 2_592_000),
         bind_addr: std::env::var("BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".into()),
         cors_origin: std::env::var("CORS_ORIGIN").unwrap_or_else(|_| "http://localhost:5173".into()),
+        redis_url: std::env::var("REDIS_URL").unwrap_or_else(|_| "redis://localhost:6379".into()),
+        cookie_secure: parse_or("COOKIE_SECURE", false),
+        cookie_domain: std::env::var("COOKIE_DOMAIN").ok().filter(|s| !s.is_empty()),
     })
 }
 

@@ -64,7 +64,7 @@ async fn create_request_and_offers(app: &axum::Router) -> (String, u64, u64, u64
 
 #[sqlx::test(migrations = "./migrations")]
 async fn cannot_offer_on_own_request(pool: MySqlPool) {
-    let app = test_app(pool);
+    let app = test_app(pool).await;
     let hong = signup_default(&app, "hong", "101호").await;
     let (_, created) = call(
         &app,
@@ -91,7 +91,7 @@ async fn cannot_offer_on_own_request(pool: MySqlPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn duplicate_pending_offer_returns_409(pool: MySqlPool) {
-    let app = test_app(pool);
+    let app = test_app(pool).await;
     let hong = signup_default(&app, "hong", "101호").await;
     let kim = signup_default(&app, "kim", "201호").await;
     let (_, created) = call(
@@ -132,7 +132,7 @@ async fn duplicate_pending_offer_returns_409(pool: MySqlPool) {
 /// hong이 같은 offer를 동시에 두 번 accept하면 정확히 한 쪽만 200, 다른 쪽 409.
 #[sqlx::test(migrations = "./migrations")]
 async fn concurrent_accept_only_one_succeeds(pool: MySqlPool) {
-    let app = test_app(pool);
+    let app = test_app(pool).await;
     let (hong, _request_id, kim_offer_id, _) = create_request_and_offers(&app).await;
 
     let app1 = app.clone();
@@ -163,7 +163,7 @@ async fn concurrent_accept_only_one_succeeds(pool: MySqlPool) {
 /// '내가 빌려준 글'에 보여야 함".
 #[sqlx::test(migrations = "./migrations")]
 async fn lent_filter_includes_pending_offers(pool: MySqlPool) {
-    let app = test_app(pool);
+    let app = test_app(pool).await;
     let (hong, request_id, _kim_offer, _lee_offer) = create_request_and_offers(&app).await;
 
     // 아직 hong이 수락 X — kim, lee 둘 다 pending 상태
@@ -208,7 +208,7 @@ async fn lent_filter_includes_pending_offers(pool: MySqlPool) {
 /// PLAN.md §1.B "내가 빌려준 글" — 정식 매칭 시나리오.
 #[sqlx::test(migrations = "./migrations")]
 async fn lent_filter_shows_my_accepted_offers(pool: MySqlPool) {
-    let app = test_app(pool);
+    let app = test_app(pool).await;
     let (hong, request_id, kim_offer_id, _lee_offer_id) = create_request_and_offers(&app).await;
 
     // hong이 kim의 offer 수락 → kim은 accepted offerer
@@ -265,7 +265,7 @@ async fn lent_filter_shows_my_accepted_offers(pool: MySqlPool) {
 /// 작성자(요청자)가 메인 페이지에서 "N명 응답" 칩을 볼 수 있는 핵심 보장.
 #[sqlx::test(migrations = "./migrations")]
 async fn pending_offer_count_visible_in_list_and_detail(pool: MySqlPool) {
-    let app = test_app(pool);
+    let app = test_app(pool).await;
     let (hong, request_id, _kim_offer, _lee_offer) = create_request_and_offers(&app).await;
 
     // detail: hong (작성자) 시점 — count 2
@@ -302,7 +302,7 @@ async fn pending_offer_count_visible_in_list_and_detail(pool: MySqlPool) {
 /// accept 후 다른 offer를 또 accept 시도 → request가 이미 matched라 409.
 #[sqlx::test(migrations = "./migrations")]
 async fn cannot_accept_second_offer_after_match(pool: MySqlPool) {
-    let app = test_app(pool);
+    let app = test_app(pool).await;
     let (hong, request_id, kim_offer_id, lee_offer_id) = create_request_and_offers(&app).await;
 
     // 첫 accept 성공

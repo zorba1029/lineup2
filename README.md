@@ -2,6 +2,7 @@
 
 같은 아파트 동·라인 이웃 간 즉시 물품 대여 매칭 모바일 웹 서비스.
 72시간 카운트다운, 2-step 빌려주기 시트, 거래 성사 시점에만 전화번호 공개, (동, 라인) 격리.
+Redis 세션 기반 토큰 관리(M7) — httpOnly refresh 쿠키, rotation + 재사용 감지, 서버 측 즉시 무효화.
 
 - 종합 플랜: [`PLAN.md`](./PLAN.md)
 - 진행 기록: [`dev-log.md`](./dev-log.md)
@@ -14,7 +15,7 @@
 |---|---|
 | Frontend | React 18 · TypeScript · Vite · Tailwind CSS · React Router 6 · TanStack Query 5 · Zustand · react-hook-form + zod |
 | Backend  | Rust · axum 0.7 · sqlx 0.8 · jsonwebtoken · argon2 · tokio |
-| DB       | MySQL 8 |
+| DB       | MySQL 8 · Redis 7 |
 
 ## 빠른 시작
 
@@ -25,8 +26,8 @@
 cp .env.example .env
 cp .env.example backend/.env
 
-# 1. MySQL 기동 + 스키마 적용
-docker compose up -d mysql
+# 1. MySQL + Redis 기동 + 스키마 적용
+docker compose up -d mysql redis
 # (옵션) Adminer GUI: docker compose up -d adminer  → http://localhost:8081
 
 cd backend
@@ -78,6 +79,8 @@ curl http://localhost:8080/readyz    # → ready (DB 연결 정상)
 | `JWT_REFRESH_TTL_SEC` | `2592000` (30일) | refresh 토큰 만료. |
 | `BIND_ADDR` | `0.0.0.0:8080` | axum 바인딩. |
 | `CORS_ORIGIN` | `http://localhost:5173` | 운영 도메인으로 교체. |
+| `REDIS_URL` | `redis://127.0.0.1:6379` | Redis 연결. M7 이후 필수 — 없으면 기동 불가. |
+| `COOKIE_SECURE` | `false` | httpOnly refresh 쿠키 Secure 속성. 운영(HTTPS)에선 `true`. |
 
 프론트엔드는 `VITE_API_BASE` (`http://localhost:8080/api/v1` 기본) 사용. vite dev 서버는 `/api`를 axum으로 프록시.
 
@@ -86,17 +89,18 @@ curl http://localhost:8080/readyz    # → ready (DB 연결 정상)
 ```bash
 cd backend
 
-# 단위 테스트 (DB 불필요): 30개 — primitive 모듈 TDD
+# 단위 테스트 (DB 불필요): 35개 — primitive 모듈 TDD
 cargo test --lib
 
-# 통합 테스트 (MySQL root 권한 필요 — sqlx::test가 per-test DB 생성)
+# 통합 테스트 (MySQL root 권한 필요 — sqlx::test가 per-test DB 생성; Redis도 기동 중이어야 함)
 DATABASE_URL=mysql://root:dev@localhost:3306/linenb cargo test --tests
-# → auth_flow 5 / requests_flow 3 / offers_flow 4 = 12개
+# → auth_flow 6 / offers_flow 7 / requests_flow 3 / session_store 5 / token_flow 8 = 29개
 # 핵심: offers_flow::concurrent_accept_only_one_succeeds — accept 트랜잭션 동시성
+#       token_flow::redis_down_fails_closed_with_503 — Redis 다운 시 503 fail-closed
 
 # 전체
 DATABASE_URL=mysql://root:dev@localhost:3306/linenb cargo test
-# → 42 passed (단위 30 + 통합 12)
+# → 64 passed (단위 35 + 통합 29)
 
 # 린트
 cargo clippy --all-targets -- -D warnings
@@ -151,7 +155,8 @@ impl/
 - [x] **M5** Polling / 1초 카운트다운 / NewPostBanner / NudgeBanner — TanStack `refetchInterval`(메인 5s, 상세 1s + status 의존 자동 중단), lastSeen localStorage 기반 derived 카운트, 정적 풀 + RequestModal 프리필
 - [x] **M6** 로컬 마감 — seed 바이너리 (멱등), `#[sqlx::test]` 통합 테스트 (accept 동시성 포함), README 정리
 - [x] **Post-M6 폴리시** — PostCard 시각 정리(좌측 status bar / 상단 pill / blink dot / 카테고리 통일), `pending_offer_count` list/detail 통합, `lent` 필터 확장(pending 포함), 3-tab segmented filter, NudgeBanner prototype 톤, ParticipantBadge
+- [x] **M7** Redis 토큰 수명주기 — Redis 인프라 배선, JWT 클레임 확장(jti/sid/iat), SessionStore(Lua CAS rotation + 재사용 감지 + watermark), httpOnly refresh 쿠키, refresh rotation + reuse 탐지, extractor denylist/watermark 검사(fail-closed 503), 서버 측 logout/logout-all/sessions API, FE 쿠키 전환(메모리 access + silent refresh)
 
 다음 phase: **AWS PoC 배포** — CloudFront + S3 (FE), EC2 + RDS (BE/DB), Route53 (DNS).
 
-검증 현황: `cargo test` **46/46** (단위 31 + 통합 15) · `cargo clippy --all-targets -- -D warnings` clean · `pnpm typecheck` / `pnpm build` clean (gzip ~103KB).
+검증 현황: `cargo test` **64/64** (단위 35 + 통합 29) · `cargo clippy --all-targets -- -D warnings` clean · `pnpm typecheck` / `pnpm build` clean (gzip ~105KB).

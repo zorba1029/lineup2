@@ -30,6 +30,19 @@ pub enum AppError {
 
     #[error("conflict: {0}")]
     Conflict(String),
+
+    #[error("token reuse detected")]
+    ReuseDetected,
+
+    #[error("service unavailable")]
+    ServiceUnavailable,
+}
+
+impl From<redis::RedisError> for AppError {
+    fn from(e: redis::RedisError) -> Self {
+        tracing::error!(error = %e, "redis error");
+        AppError::ServiceUnavailable
+    }
 }
 
 impl IntoResponse for AppError {
@@ -40,6 +53,8 @@ impl IntoResponse for AppError {
             AppError::Forbidden => (StatusCode::FORBIDDEN, "forbidden"),
             AppError::BadRequest(_) => (StatusCode::BAD_REQUEST, "bad_request"),
             AppError::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
+            AppError::ReuseDetected => (StatusCode::UNAUTHORIZED, "token_reuse_detected"),
+            AppError::ServiceUnavailable => (StatusCode::SERVICE_UNAVAILABLE, "service_unavailable"),
             AppError::Db(_) | AppError::Internal(_) => {
                 (StatusCode::INTERNAL_SERVER_ERROR, "internal_error")
             }

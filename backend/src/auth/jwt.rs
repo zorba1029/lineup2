@@ -17,6 +17,9 @@ pub struct Claims {
     pub dong: String,
     pub line_no: String,
     pub kind: TokenKind,
+    pub jti: String,
+    pub sid: String,
+    pub iat: i64,
     pub exp: i64,
 }
 
@@ -46,8 +49,21 @@ mod tests {
             dong: "101동".into(),
             line_no: "01".into(),
             kind,
+            jti: "jti-1".into(),
+            sid: "sid-1".into(),
+            iat: Utc::now().timestamp(),
             exp,
         }
+    }
+
+    #[test]
+    fn claims_carry_jti_sid_iat() {
+        let secret = b"top-secret-key-of-at-least-32bytes!";
+        let claims = sample(TokenKind::Access, exp_in(60));
+        let decoded = decode(secret, &encode(secret, &claims).unwrap()).unwrap();
+        assert_eq!(decoded.jti, "jti-1");
+        assert_eq!(decoded.sid, "sid-1");
+        assert!(decoded.iat > 0);
     }
 
     #[test]

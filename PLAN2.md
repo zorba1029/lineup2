@@ -100,6 +100,8 @@ M2에서 구현한 JWT 인증은 의도적으로 **완전 stateless**다. 서버
 - **결정**: M1~M6 커밋 이력은 보존하되 **origin을 제거**했다 (2026-07-16). 첫 push 시점에
   새 GitHub repo를 만들어 origin으로 등록한다 (repo 이름은 그때 결정).
 - **결과**: impl(lineup repo)과 impl2는 이력만 공유하는 완전 독립 저장소다.
+  → 2026-07-17 **`zorba1029/lineup2`(private) 생성·origin 연결 완료.** 주요 지점(각 태스크
+  리뷰 승인)마다 push한다.
 
 ---
 
@@ -113,8 +115,8 @@ pub struct Claims {
     pub dong: String,
     pub line_no: String,
     pub kind: TokenKind,   // 기존 — Access | Refresh
-    pub jti: String,       // 신규 — 토큰 고유 ID (UUIDv4). 개별 추적/폐기의 열쇠
-    pub sid: String,       // 신규 — 세션 ID (UUIDv4). 이 토큰이 속한 기기 세션 = rotation family
+    pub jti: String,       // 신규 — 토큰 고유 ID (UUIDv7). 개별 추적/폐기의 열쇠
+    pub sid: String,       // 신규 — 세션 ID (UUIDv7). 이 토큰이 속한 기기 세션 = rotation family
     pub iat: i64,          // 신규 — 발급 시각(unix). user-level 강제 로그아웃 watermark 비교용
     pub exp: i64,          // 기존 — 만료 시각
 }
@@ -318,3 +320,10 @@ routes에 Redis 명령을 흩뿌리지 않는다 (기존 "SQL은 routes에 inlin
 - ~~watermark 초 단위 동률~~ → **확정 (2026-07-16, 구현 계획 수립 중)**: `revoke_all`의
   watermark를 `now+1`로 저장해 같은 초에 발급된 access도 확실히 차단한다. logout-all 직후
   1초 안의 신규 로그인이 거부될 수 있는 부작용은 수용 (재시도로 즉시 복구).
+- ~~jti/sid UUID 버전~~ → **확정 (2026-07-17)**: UUIDv4 대신 **UUIDv7** (`Uuid::now_v7()`).
+  Redis 키 용도라 정렬성 이득은 없지만, ID에 발급 시각이 내장돼 로그의 jti만으로 발급
+  시점을 역추적할 수 있고(디버깅), RFC 9562 이후 신규 시스템 표준이다. 보안은 중립 —
+  JWT가 서명되므로 jti 추측은 무의미하고 발급 시각은 이미 `iat`로 공개된다.
+- **최종 리뷰(2026-07-17) accept-as-is 이월**: revoke_all TTL `.max(1)` 가드(설정값이라 실질 무해),
+  revoke doc의 멱등성 표현(순차 한정), logout denylist TTL=전체 access TTL(보수적),
+  logout kind!=Refresh 분기 테스트 미커버. 필요 시 후속 처리.

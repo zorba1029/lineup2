@@ -30,3 +30,7 @@ Thumbs.db
 
 # 임시/스크래치
 무제.pdf
+
+# 도구 스크래치 (세션 상태 — 커밋 금지)
+.superpowers/
+.omc/

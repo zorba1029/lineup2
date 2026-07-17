@@ -15,7 +15,6 @@ export function useMe() {
   const accessToken = useAuthStore((s) => s.accessToken);
   const setSession = useAuthStore((s) => s.setSession);
   const clear = useAuthStore((s) => s.clear);
-  const refreshToken = useAuthStore((s) => s.refreshToken);
   const navigate = useNavigate();
 
   const query = useQuery({
@@ -27,14 +26,13 @@ export function useMe() {
 
   // 서버에서 받은 user를 store와 동기화 (예: 다른 기기에서 프로필 수정 시).
   useEffect(() => {
-    if (query.data?.user && accessToken && refreshToken) {
+    if (query.data?.user && accessToken) {
       setSession({
         user: query.data.user,
         accessToken,
-        refreshToken,
       });
     }
-  }, [query.data, accessToken, refreshToken, setSession]);
+  }, [query.data, accessToken, setSession]);
 
   // 401 등 인증 실패 시 토큰 비우고 로그인으로.
   useEffect(() => {
