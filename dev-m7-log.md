@@ -218,6 +218,26 @@ accessToken이 Zustand 기본 merge로 **rehydrate되어 메모리에 부활**, 
 
 ---
 
+## Task 10. fail-closed 검증 + 문서 마감 (M7-g) — `fc56c37`
+
+목표: Redis 장애 시 인증 계층이 열리는 게 아니라 닫히는 것(fail-closed)을 자동 테스트로
+증명하고, M7 산출물을 문서에 반영한다.
+
+- fail-closed 테스트: 살아있는 앱에서 유효 access 확보 → 닫힌 포트를 가리키는
+  ConnectionManager(재시도 1, 타임아웃 200ms — CI 행 방지)로 앱 재구성 → `GET /auth/me`
+  → **503 + `service_unavailable`** 이중 단언. 실측은 dead-manager 경로로 통과
+- README: 스택 `MySQL 8 · Redis 7`, 빠른 시작 `up -d mysql redis`, env 표
+  +REDIS_URL/+COOKIE_SECURE, 테스트 수 62(단위 35 + 통합 27) 실측 반영, M7 마일스톤 추가
+- `access-refresh-token.md` §9 추가 (§1~8은 M6 시점 기준임을 명시) / `dev-log.md`에
+  M7 로그 참조 한 줄
+- 여담: 이 태스크도 첫 에이전트가 연결 오류로 중단 → 두 번째가 미커밋분 검수 후 완성
+  (M7에서 두 번째 승계 — 원장 + 미커밋 diff 덕에 재작업 없음)
+- 계획 변경(컨트롤러): 원래 이 태스크에 있던 main 머지를 회수 — 브랜치 전체 최종 리뷰
+  통과 후 머지하도록 순서 조정 (머지 후 리뷰는 게이트가 아니므로)
+
+검증: 62/62 · clippy clean · typecheck/build clean (gzip ~105KB).
+리뷰: 승인, 이슈 0건 (장식용 `---` 중복 1건은 이 항목 삽입으로 해소).
+
 ---
 
 ## 마무리 — M7 총평
