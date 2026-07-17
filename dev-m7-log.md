@@ -170,4 +170,26 @@ revoke의 동시 호출 None 처리 무패닉. Minor 2건 이월: ① 유효 서
 
 ---
 
+## Task 8. 세션 API — 목록/개별 해지/전체 로그아웃 (M7-e) — `ceeac56`
+
+목표: 멀티 디바이스 세션 관리의 백엔드 API 3종 (ADR-3에 따라 FE 화면은 만들지 않음).
+
+- `GET /auth/sessions` — `{ sessions: [{sid, device, createdAt, lastUsedAt, current}] }`.
+  `current`는 검증된 JWT 클레임(`auth.sid`) 비교 — 클라이언트 값 아님
+- `DELETE /auth/sessions/:sid` — `match owner_of(sid) { Some(uid) if uid == auth.user_id }`
+  한 arm에서 소유 확인과 분기가 원자적. 타인/없는 sid는 동일하게 404 (존재 은닉).
+  삭제 세션의 `cur_access_jti` 즉시 denylist
+- `POST /auth/logout-all` — `revoke_all` + removal 쿠키. **watermark를 `now+1`로 저장**
+  (같은 초에 발급된 access 확실 차단 — PLAN2 §7 확정 사항, 부작용 주석 포함)
+- 테스트 2종: 두 기기 시나리오에서 개별 해지(per-session denylist)와 전체 로그아웃
+  (user watermark)을 **분리 검증 후 결합** / 타인 세션 삭제 404
+
+검증: 61/61 (token_flow 6) · clippy clean · 기존 session_store 테스트 무수정 green.
+리뷰: 승인. 리뷰어가 diff 밖이라 확인 못 한 "lastUsedAt 내림차순"은 컨트롤러가 확인
+(session.rs:164의 `sort_by_key(Reverse)` — Task 3 구현분). Minor 1건 이월: delete_session의
+owner_of→revoke 사이 동시 revoke 시 deny_access가 조용히 생략되는 좁은 race (무해하나
+단일 삭제 경로의 의도와 미세 불일치).
+
+---
+
 *(이후 태스크는 리뷰 승인 시점마다 추가)*
