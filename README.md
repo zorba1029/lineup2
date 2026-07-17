@@ -94,13 +94,13 @@ cargo test --lib
 
 # 통합 테스트 (MySQL root 권한 필요 — sqlx::test가 per-test DB 생성; Redis도 기동 중이어야 함)
 DATABASE_URL=mysql://root:dev@localhost:3306/linenb cargo test --tests
-# → auth_flow 6 / offers_flow 7 / requests_flow 3 / session_store 4 / token_flow 7 = 27개
+# → auth_flow 6 / offers_flow 7 / requests_flow 3 / session_store 5 / token_flow 8 = 29개
 # 핵심: offers_flow::concurrent_accept_only_one_succeeds — accept 트랜잭션 동시성
 #       token_flow::redis_down_fails_closed_with_503 — Redis 다운 시 503 fail-closed
 
 # 전체
 DATABASE_URL=mysql://root:dev@localhost:3306/linenb cargo test
-# → 62 passed (단위 35 + 통합 27)
+# → 64 passed (단위 35 + 통합 29)
 
 # 린트
 cargo clippy --all-targets -- -D warnings
@@ -159,4 +159,4 @@ impl/
 
 다음 phase: **AWS PoC 배포** — CloudFront + S3 (FE), EC2 + RDS (BE/DB), Route53 (DNS).
 
-검증 현황: `cargo test` **62/62** (단위 35 + 통합 27) · `cargo clippy --all-targets -- -D warnings` clean · `pnpm typecheck` / `pnpm build` clean (gzip ~105KB).
+검증 현황: `cargo test` **64/64** (단위 35 + 통합 29) · `cargo clippy --all-targets -- -D warnings` clean · `pnpm typecheck` / `pnpm build` clean (gzip ~105KB).

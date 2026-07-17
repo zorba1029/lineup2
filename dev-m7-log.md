@@ -240,6 +240,35 @@ accessToken이 Zustand 기본 merge로 **rehydrate되어 메모리에 부활**, 
 
 ---
 
+## 최종 whole-branch 리뷰 & 실기동 검증 — 수정 `212ca2e`
+
+10개 태스크 완료 후 브랜치 전체(24 커밋)를 최상위 모델로 최종 리뷰. 태스크별 게이트가
+볼 수 없는 교차 관심사(보안 불변식의 전 구간 유지, 키/TTL 정합, 에러 계약 일관성)와
+이월된 Minor 14건의 triage가 목적.
+
+**결과: "With fixes" — Critical 0, Important 2 (둘 다 수정 완료):**
+1. 유효 서명 + 삭제된 유저의 refresh → 404 + 쿠키 잔존 (스펙 §3.4는 401) →
+   `fetch_by_id`의 NotFound를 Unauthorized로 매핑 (removal 쿠키 경로 합류) + 커버 테스트
+2. `revoke()`의 `unwrap_or(0)` — 손상 해시의 user_id 파싱 실패 시 `user_sess:0`에
+   **잘못된 키 SREM 쓰기** → 파싱 실패 시 해시만 삭제하고 `Ok(None)` + 커버 테스트
+
+이월 Minor 14건 중 12건 accept-as-is (사유와 함께 PLAN2 §7에 기록). 교차 확인 통과:
+전 보호 라우트가 AuthUser 경유(denylist 우회 없음), 토큰 값 로그/응답 유출 없음,
+CORS credentials + 구체 origin 조합 유효, 쿠키 Path와 FE API_BASE 정합.
+
+**실기동 검증 (OrbStack 스택 + Chrome):**
+- 와이어(curl): login body `{user, accessToken}`만 + Set-Cookie
+  `HttpOnly; SameSite=Lax; Path=/api/v1/auth; Max-Age=2592000` / rotation 후 옛 쿠키
+  → 401 `token_reuse_detected` / family 전멸(최신 쿠키도 401) / logout 204 + removal
+- 브라우저: 로그인 → `linenb-auth-v2`에 **user만**(v1 키 삭제 확인) → 새로고침 →
+  **silent refresh로 세션 복원** (Network: `POST /auth/refresh` 200 → `/me` 200) →
+  로그아웃 → /login 복귀. 메모리 토큰이 리로드로 소멸했는데 로그인이 유지된 것
+  자체가 httpOnly 쿠키 경로의 증명
+
+최종: **64/64** (단위 35 + 통합 29) · clippy clean.
+
+---
+
 ## 마무리 — M7 총평
 
 ### 최종 테스트 수 (Task 10 기준 실측)
@@ -250,10 +279,10 @@ accessToken이 Zustand 기본 merge로 **rehydrate되어 메모리에 부활**, 
 | auth_flow | 6 |
 | offers_flow | 7 |
 | requests_flow | 3 |
-| session_store | 4 |
-| token_flow | 7 |
-| **통합 소계** | **27** |
-| **전체** | **62** |
+| session_store | 5 |
+| token_flow | 8 |
+| **통합 소계** | **29** |
+| **전체** | **64** (최종 리뷰 수정분 +2 반영) |
 
 ### 배운 점
 
