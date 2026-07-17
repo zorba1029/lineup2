@@ -124,8 +124,10 @@ impl SessionStore {
             pipe.del(self.k_sess(sid));
         }
         pipe.del(self.k_user(user_id));
+        // watermark = now + 1: 같은 초에 발급된 access token도 확실히 거부.
+        // logout-all 직후 1초 안의 신규 로그인도 거부되는 부작용은 수용. (PLAN2.md §7)
         let now = chrono::Utc::now().timestamp();
-        pipe.set_ex(self.k_deny_user(user_id), now, access_ttl_sec as u64);
+        pipe.set_ex(self.k_deny_user(user_id), now + 1, access_ttl_sec as u64);
         pipe.query_async::<()>(&mut conn).await?;
         Ok(())
     }

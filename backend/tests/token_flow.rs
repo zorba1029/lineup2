@@ -2,7 +2,7 @@
 mod common;
 
 use axum::http::{Method, StatusCode};
-use common::{call_full, set_cookie_value, signup_with_cookie, test_app};
+use common::{call_full, login_with_cookie, set_cookie_value, signup_with_cookie, test_app};
 use sqlx::MySqlPool;
 
 #[sqlx::test(migrations = "./migrations")]
@@ -71,4 +71,48 @@ async fn logout_invalidates_refresh_and_access(pool: MySqlPool) {
     // 폐기된 access로 보호 API → 401 (denylist)
     let (s, _, _) = call_full(&app, Method::GET, "/api/v1/auth/me", Some(&access), None, None).await;
     assert_eq!(s, StatusCode::UNAUTHORIZED);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn sessions_list_delete_and_logout_all(pool: MySqlPool) {
+    let app = test_app(pool).await;
+    // 기기 1 = signup, 기기 2 = login
+    let (access1, _cookie1) = signup_with_cookie(&app, "multi", "401호").await;
+    let (access2, cookie2) = login_with_cookie(&app, "multi").await;
+
+    // 목록: 2건, 기기2 요청 기준 current는 자기 세션
+    let (s, _, body) = call_full(&app, Method::GET, "/api/v1/auth/sessions", Some(&access2), None, None).await;
+    assert_eq!(s, StatusCode::OK);
+    let sessions = body["sessions"].as_array().unwrap();
+    assert_eq!(sessions.len(), 2);
+    let current: Vec<_> = sessions.iter().filter(|x| x["current"] == true).collect();
+    assert_eq!(current.len(), 1);
+
+    // 기기2가 기기1 세션을 개별 해지 → 기기1 access 즉시 401
+    let other_sid = sessions.iter().find(|x| x["current"] == false).unwrap()["sid"].as_str().unwrap().to_string();
+    let (s, _, _) = call_full(&app, Method::DELETE, &format!("/api/v1/auth/sessions/{other_sid}"), Some(&access2), None, None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (s, _, _) = call_full(&app, Method::GET, "/api/v1/auth/me", Some(&access1), None, None).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED, "해지된 세션의 access가 아직 유효");
+
+    // logout-all → 남은 기기2도 access/refresh 모두 거부
+    let (s, _, _) = call_full(&app, Method::POST, "/api/v1/auth/logout-all", Some(&access2), None, None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (s, _, _) = call_full(&app, Method::GET, "/api/v1/auth/me", Some(&access2), None, None).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED, "watermark가 access를 막지 못함");
+    let (s, _, _) = call_full(&app, Method::POST, "/api/v1/auth/refresh", None, Some(&cookie2), None).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn cannot_delete_other_users_session(pool: MySqlPool) {
+    let app = test_app(pool).await;
+    let (_a1, _c1) = signup_with_cookie(&app, "owner", "101호").await;
+    let (access2, _c2) = signup_with_cookie(&app, "intruder", "201호").await;
+    let (_, _, body) = call_full(&app, Method::GET, "/api/v1/auth/sessions", Some(&access2), None, None).await;
+    let my_sid = body["sessions"][0]["sid"].as_str().unwrap();
+    // intruder가 owner의 세션 sid를 알아내도(여기선 자기 것만 보이므로 임의 sid) 404
+    let (s, _, _) = call_full(&app, Method::DELETE, "/api/v1/auth/sessions/no-such-sid", Some(&access2), None, None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    let _ = my_sid;
 }

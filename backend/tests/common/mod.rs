@@ -156,6 +156,17 @@ pub fn set_cookie_value(headers: &HeaderMap) -> Option<String> {
         .map(|s| s.to_string())
 }
 
+/// 기존 가입자로 로그인해 (access, refresh 쿠키) 반환.
+pub async fn login_with_cookie(app: &Router, username: &str) -> (String, String) {
+    let body = json!({ "username": username, "password": "test1234" });
+    let (status, headers, json) =
+        call_full(app, Method::POST, "/api/v1/auth/login", None, None, Some(&body)).await;
+    assert_eq!(status, StatusCode::OK, "login '{username}' failed: {json}");
+    let access = json["accessToken"].as_str().unwrap().to_string();
+    let cookie = set_cookie_value(&headers).expect("login Set-Cookie 없음");
+    (access, cookie)
+}
+
 /// signup 후 (access, refresh 쿠키) 반환.
 pub async fn signup_with_cookie(app: &Router, username: &str, unit: &str) -> (String, String) {
     let body = json!({

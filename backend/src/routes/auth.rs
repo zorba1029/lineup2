@@ -1,9 +1,9 @@
 //! POST /signup, /login, /refresh, /logout, GET /me — PLAN.md §5.1 구현.
 
 use axum::{
-    extract::State,
+    extract::{Path, State},
     http::{HeaderMap, StatusCode},
-    routing::{get, post},
+    routing::{delete, get, post},
     Json, Router,
 };
 use axum_extra::extract::cookie::CookieJar;
@@ -26,6 +26,9 @@ pub fn router() -> Router<AppState> {
         .route("/login", post(login))
         .route("/refresh", post(refresh))
         .route("/logout", post(logout))
+        .route("/logout-all", post(logout_all))
+        .route("/sessions", get(list_sessions))
+        .route("/sessions/:sid", delete(delete_session))
         .route("/me", get(me))
 }
 
@@ -224,6 +227,73 @@ async fn me(
     Ok(Json(MeResponse {
         user: UserPublic::from(row),
     }))
+}
+
+// ─────────────────────────── 세션 API ───────────────────────────
+
+#[derive(Debug, Serialize)]
+struct SessionItem {
+    sid: String,
+    device: String,
+    #[serde(rename = "createdAt")]
+    created_at: i64,
+    #[serde(rename = "lastUsedAt")]
+    last_used_at: i64,
+    current: bool,
+}
+
+async fn list_sessions(
+    State(state): State<AppState>,
+    auth: AuthUser,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let sessions = state.sessions().list(auth.user_id).await?;
+    let items: Vec<SessionItem> = sessions
+        .into_iter()
+        .map(|s| SessionItem {
+            current: s.sid == auth.sid,
+            sid: s.sid,
+            device: s.device,
+            created_at: s.created_at,
+            last_used_at: s.last_used_at,
+        })
+        .collect();
+    Ok(Json(serde_json::json!({ "sessions": items })))
+}
+
+async fn delete_session(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(sid): Path<String>,
+) -> Result<StatusCode, AppError> {
+    let sessions = state.sessions();
+    match sessions.owner_of(&sid).await? {
+        Some(uid) if uid == auth.user_id => {
+            if let Some(revoked) = sessions.revoke(&sid).await? {
+                sessions
+                    .deny_access(&revoked.cur_access_jti, state.jwt_access_ttl_sec)
+                    .await?;
+            }
+            Ok(StatusCode::NO_CONTENT)
+        }
+        // 타인 세션은 존재 여부를 숨긴다 — 404
+        _ => Err(AppError::NotFound),
+    }
+}
+
+async fn logout_all(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    jar: CookieJar,
+) -> Result<(CookieJar, StatusCode), AppError> {
+    state
+        .sessions()
+        .revoke_all(auth.user_id, state.jwt_access_ttl_sec)
+        .await?;
+    let jar = jar.add(crate::auth::cookie::clear_refresh_cookie(
+        state.cookie_secure,
+        state.cookie_domain.as_deref(),
+    ));
+    Ok((jar, StatusCode::NO_CONTENT))
 }
 
 // ─────────────────────────── helpers ───────────────────────────
