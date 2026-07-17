@@ -134,4 +134,21 @@ revoke의 동시 호출 None 처리 무패닉. Minor 2건 이월: ① 유효 서
 
 ---
 
+## Task 6. extractor denylist/watermark 검사 (M7-d 중반) — `99a4da2`
+
+목표: 모든 보호 API의 진입점인 `AuthUser` extractor가 폐기된 access 토큰을 차단하게 한다.
+이 12줄로 로그아웃/강제 종료된 토큰이 남은 수명(≤15분) 동안에도 무력화된다.
+
+- `AuthUser`에 `jti / sid / iat` 추가 (검증된 claims에서 채움 — 헤더 재파싱 아님)
+- `from_request_parts`: `extract()` 성공 **후에만** `is_access_denied(jti, user_id, iat)` 1회
+  — 쓰레기 토큰은 Redis 왕복 없이 서명 단계에서 걸러짐 (순서 중요)
+- 순수 함수 `extract()`는 Redis를 모름 — 단위 테스트 7종이 Redis 없이 그대로 유지
+- Redis 오류는 `?` 전파로 503 (fail-closed, Task 3의 From<RedisError> 재사용)
+
+검증: 58/58 · clippy clean · 신규 테스트 없음(계획대로 — denylist 통합 검증은 Task 7 소유).
+리뷰: 승인, 이슈 0건. 리뷰어가 diff 절단으로 확인 못 한 "테스트 단언 무변경"은 컨트롤러가
+직접 확인 (변경된 assert 0건). 아키텍처 그대로: 순수부/상태부 분리 유지.
+
+---
+
 *(이후 태스크는 리뷰 승인 시점마다 추가)*
