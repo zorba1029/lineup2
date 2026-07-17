@@ -151,4 +151,23 @@ revoke의 동시 호출 None 처리 무패닉. Minor 2건 이월: ① 유효 서
 
 ---
 
+## Task 7. logout 서버 무효화 (M7-d 후반) — `7681250`
+
+목표: M7의 출발점이었던 문제를 해소 — "로그아웃해도 서버는 204만 돌려주고 refresh 토큰은
+30일간 유효"(§0 한계 1)를 실제 서버측 무효화로 교체.
+
+- `POST /auth/logout` 교체: 쿠키의 refresh로 세션 식별 → `revoke(sid)` + 반환된
+  `cur_access_jti`를 denylist 등록(TTL=access TTL) → removal 쿠키. **항상 204 (멱등)**
+- 인증 강제 없음 — access가 만료된 상태에서도 로그아웃 가능해야 하므로 `AuthUser` 미사용
+- 에러 비대칭이 핵심: JWT decode 오류는 조용히 삼킴(로그아웃은 관용적), Redis 오류는
+  `?`로 503 전파(fail-closed 유지). removal 쿠키는 모든 분기 밖에서 무조건 장착
+- 테스트 1종 추가: 204+removal(`refresh_token=`) → 그 쿠키로 refresh 401 → **폐기된
+  access로 /me 401** — Task 6 extractor denylist의 첫 통합 검증
+
+검증: 59/59 (token_flow 4) · clippy clean · RED→GREEN.
+리뷰: 승인, 이슈 0건. Minor 2건 이월: ① denylist TTL이 잔여 수명이 아닌 전체 access TTL
+(보수적 — 보안 문제 아님, 브리프 명시값) ② kind!=Refresh 분기 테스트 미커버 (가드는 존재).
+
+---
+
 *(이후 태스크는 리뷰 승인 시점마다 추가)*
