@@ -70,17 +70,14 @@ async function parseErrorBody(res: Response): Promise<ApiError> {
  */
 let refreshInFlight: Promise<string | null> | null = null;
 
-async function refreshAccessToken(): Promise<string | null> {
+export async function refreshAccessToken(): Promise<string | null> {
   if (refreshInFlight) return refreshInFlight;
-  const refreshToken = authStore.getRefreshToken();
-  if (!refreshToken) return null;
 
   refreshInFlight = (async () => {
     try {
       const res = await fetch(`${API_BASE}/auth/refresh`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken }),
+        credentials: 'include', // httpOnly refresh 쿠키 전송
       });
       if (!res.ok) {
         authStore.clear();
@@ -111,6 +108,7 @@ export async function apiFetch<T>(path: string, init: ApiFetchInit = {}): Promis
   const fetchInit: RequestInit = {
     ...init,
     headers,
+    credentials: 'include',
     body: hasJson
       ? JSON.stringify(init.body)
       : (init.body as BodyInit | null | undefined),

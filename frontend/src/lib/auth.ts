@@ -3,13 +3,12 @@ import { persist } from 'zustand/middleware';
 import type { AuthSession, User } from './types';
 
 /**
- * 인증 토큰/유저 정보 스토어.
- * localStorage에 persist 되어 새로고침 후에도 유지된다.
- * 키: `linenb-auth`
+ * 인증 스토어. access 토큰은 XSS 노출을 줄이기 위해 **메모리에만** 둔다 (persist 제외).
+ * 새로고침 시엔 RequireAuth가 httpOnly 쿠키로 silent refresh하여 복원한다.
+ * user는 UX용으로만 persist (권한의 진실은 항상 서버).
  */
 interface AuthState {
   accessToken: string | null;
-  refreshToken: string | null;
   user: User | null;
   setSession: (session: AuthSession) => void;
   setAccessToken: (token: string) => void;
@@ -20,30 +19,20 @@ export const useAuthStore = create<AuthState>()(
   persist(
     (set) => ({
       accessToken: null,
-      refreshToken: null,
       user: null,
-      setSession: ({ user, accessToken, refreshToken }) =>
-        set({ user, accessToken, refreshToken }),
+      setSession: ({ user, accessToken }) => set({ user, accessToken }),
       setAccessToken: (token) => set({ accessToken: token }),
-      clear: () => set({ accessToken: null, refreshToken: null, user: null }),
+      clear: () => set({ accessToken: null, user: null }),
     }),
     {
       name: 'linenb-auth',
-      partialize: (state) => ({
-        accessToken: state.accessToken,
-        refreshToken: state.refreshToken,
-        user: state.user,
-      }),
+      partialize: (state) => ({ user: state.user }),
     },
   ),
 );
 
-/**
- * 컴포넌트 외부(api fetch 래퍼 등)에서 토큰을 읽기 위한 헬퍼.
- */
 export const authStore = {
   getAccessToken: () => useAuthStore.getState().accessToken,
-  getRefreshToken: () => useAuthStore.getState().refreshToken,
   setAccessToken: (token: string) => useAuthStore.getState().setAccessToken(token),
   clear: () => useAuthStore.getState().clear(),
 };

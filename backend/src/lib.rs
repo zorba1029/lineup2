@@ -42,7 +42,8 @@ pub fn build_app(state: AppState, cors_origin: HeaderValue) -> Router {
     let cors = CorsLayer::new()
         .allow_origin(cors_origin)
         .allow_methods([Method::GET, Method::POST, Method::PATCH, Method::DELETE])
-        .allow_headers([AUTHORIZATION, CONTENT_TYPE]);
+        .allow_headers([AUTHORIZATION, CONTENT_TYPE])
+        .allow_credentials(true);
 
     Router::new()
         .route("/healthz", get(healthz))
