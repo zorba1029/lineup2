@@ -192,4 +192,30 @@ owner_of→revoke 사이 동시 revoke 시 deny_access가 조용히 생략되는
 
 ---
 
+## Task 9. FE 쿠키 전환 — 메모리 access + silent refresh (M7-f) — `d7294dc` + 수정 `96fb1dc`
+
+목표: FE에서 refresh 토큰의 존재 자체를 지운다. access는 메모리에만, 세션 복원은 httpOnly
+쿠키를 통한 silent refresh로.
+
+- `AuthSession`에서 refreshToken 제거, `grep refreshToken src/` → 0건
+- Zustand persist `partialize`가 `user`만 저장 — accessToken은 메모리 전용
+- `api.ts`: `credentials: 'include'`, `refreshAccessToken()` 쿠키 기반 재작성 + export
+  (in-flight 공유·401 1회 재시도 구조는 유지)
+- `RequireAuth`: 새로고침 시 accessToken이 없으면 silent refresh 1회 → 성공 시 복원 /
+  실패 시 /login. 복원 중 스피너, effect cleanup(alive 플래그)
+- BE: CORS `allow_credentials(true)` 한 줄
+- 검증: typecheck/build clean(152 modules), clippy clean. 브라우저 라운드트립은 Task 10 후
+  스택 기동 시 수행 예정
+
+리뷰: **Critical 1건** — 기존 사용자의 localStorage v1 키(`linenb-auth`)에 남은 옛
+accessToken이 Zustand 기본 merge로 **rehydrate되어 메모리에 부활**, silent refresh
+부트스트랩을 우회하고 "토큰은 localStorage에 없다"는 핵심 보안 속성을 기존 사용자에게
+깨뜨림 (partialize는 쓰기만 제어 — 읽기는 못 막는다). 수정: 키를 `linenb-auth-v2`로 승격
+(rehydrate 소스에서 토큰 원천 제거) + 모듈 로드 시 v1 키 무조건 삭제(토큰 평문 잔존 제거)
+— 두 겹의 독립 방어. 재리뷰 승인. restoring 초기화 레이스도 이 수정으로 무효화.
+교훈: **persist 스키마를 좁힐 때는 반드시 키 버전을 올려라** — partialize 변경만으로는
+기존 저장분이 그대로 되살아난다.
+
+---
+
 *(이후 태스크는 리뷰 승인 시점마다 추가)*
