@@ -56,11 +56,6 @@ pub struct LoginBody {
     pub password: String,
 }
 
-#[derive(Debug, Deserialize)]
-pub struct RefreshBody {
-    #[serde(rename = "refreshToken")]
-    pub refresh_token: String,
-}
 
 #[derive(Debug, Serialize)]
 pub struct AuthResponse {
@@ -142,16 +137,61 @@ async fn login(
 
 async fn refresh(
     State(state): State<AppState>,
-    Json(body): Json<RefreshBody>,
-) -> Result<Json<AccessOnlyResponse>, AppError> {
-    let claims = jwt::decode(state.jwt_secret.as_ref(), &body.refresh_token)
+    jar: CookieJar,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    match refresh_inner(&state, &jar).await {
+        Ok((jar, json)) => (jar, json).into_response(),
+        Err(e @ (AppError::Unauthorized | AppError::ReuseDetected)) => {
+            let jar = jar.add(crate::auth::cookie::clear_refresh_cookie(
+                state.cookie_secure, state.cookie_domain.as_deref()));
+            (jar, e).into_response()
+        }
+        Err(e) => e.into_response(),
+    }
+}
+
+async fn refresh_inner(
+    state: &AppState,
+    jar: &CookieJar,
+) -> Result<(CookieJar, Json<AccessOnlyResponse>), AppError> {
+    let Some(cookie) = jar.get(crate::auth::cookie::REFRESH_COOKIE) else {
+        return Err(AppError::Unauthorized);
+    };
+    let claims = jwt::decode(state.jwt_secret.as_ref(), cookie.value())
         .map_err(|_| AppError::Unauthorized)?;
     if claims.kind != TokenKind::Refresh {
         return Err(AppError::Unauthorized);
     }
-    let row = fetch_by_id(&state, claims.user_id).await?;
-    let (access, _) = encode_token(&state, &row, TokenKind::Access, &claims.sid)?;
-    Ok(Json(AccessOnlyResponse { access_token: access }))
+
+    let row = fetch_by_id(state, claims.user_id).await?;
+    let pair = issue_token_pair(state, &row, &claims.sid)?;
+    let sessions = state.sessions();
+
+    use crate::auth::session::RotateOutcome;
+    match sessions
+        .rotate(&claims.sid, &claims.jti, &pair.refresh_jti, &pair.access_jti,
+                state.jwt_refresh_ttl_sec)
+        .await?
+    {
+        RotateOutcome::Ok => {
+            let jar = jar.clone().add(crate::auth::cookie::build_refresh_cookie(
+                pair.refresh, state.jwt_refresh_ttl_sec,
+                state.cookie_secure, state.cookie_domain.as_deref(),
+            ));
+            Ok((jar, Json(AccessOnlyResponse { access_token: pair.access })))
+        }
+        RotateOutcome::Reused => {
+            if let Some(revoked) = sessions.revoke(&claims.sid).await? {
+                sessions
+                    .deny_access(&revoked.cur_access_jti, state.jwt_access_ttl_sec)
+                    .await?;
+            }
+            tracing::warn!(user_id = claims.user_id, sid = %claims.sid, "refresh token reuse detected");
+            Err(AppError::ReuseDetected)
+        }
+        RotateOutcome::Gone => Err(AppError::Unauthorized),
+    }
 }
 
 async fn logout() -> impl IntoResponse {
