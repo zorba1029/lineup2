@@ -166,7 +166,11 @@ async fn refresh_inner(
         return Err(AppError::Unauthorized);
     }
 
-    let row = fetch_by_id(state, claims.user_id).await?;
+    let row = fetch_by_id(state, claims.user_id).await.map_err(|e| match e {
+        // 유효 서명 + 삭제된 유저: 404가 아니라 401 + removal 쿠키 (스펙 §3.4)
+        AppError::NotFound => AppError::Unauthorized,
+        other => other,
+    })?;
     let pair = issue_token_pair(state, &row, &claims.sid)?;
     let sessions = state.sessions();
 

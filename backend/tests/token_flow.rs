@@ -119,6 +119,23 @@ async fn cannot_delete_other_users_session(pool: MySqlPool) {
     let _ = my_sid;
 }
 
+/// 삭제된 유저의 유효 서명 refresh 쿠키 → 401 + removal 쿠키 (PLAN2.md §3.4).
+#[sqlx::test(migrations = "./migrations")]
+async fn refresh_after_user_deleted_is_401_with_removal(pool: MySqlPool) {
+    let app = test_app(pool.clone()).await;
+    let (_access, cookie) = signup_with_cookie(&app, "ghost", "501호").await;
+    // 유저 행 삭제 (FK 자식 없음 — 방금 가입만 한 상태)
+    sqlx::query("DELETE FROM users WHERE username = 'ghost'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (s, headers, body) =
+        call_full(&app, Method::POST, "/api/v1/auth/refresh", None, Some(&cookie), None).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED, "{body}");
+    let removal = set_cookie_value(&headers).expect("removal Set-Cookie 없음");
+    assert_eq!(removal, "refresh_token=");
+}
+
 /// Redis가 죽으면 보호 API는 503 (fail-closed) — PLAN2.md §3.4.
 #[sqlx::test(migrations = "./migrations")]
 async fn redis_down_fails_closed_with_503(pool: MySqlPool) {

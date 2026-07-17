@@ -324,3 +324,6 @@ routes에 Redis 명령을 흩뿌리지 않는다 (기존 "SQL은 routes에 inlin
   Redis 키 용도라 정렬성 이득은 없지만, ID에 발급 시각이 내장돼 로그의 jti만으로 발급
   시점을 역추적할 수 있고(디버깅), RFC 9562 이후 신규 시스템 표준이다. 보안은 중립 —
   JWT가 서명되므로 jti 추측은 무의미하고 발급 시각은 이미 `iat`로 공개된다.
+- **최종 리뷰(2026-07-17) accept-as-is 이월**: revoke_all TTL `.max(1)` 가드(설정값이라 실질 무해),
+  revoke doc의 멱등성 표현(순차 한정), logout denylist TTL=전체 access TTL(보수적),
+  logout kind!=Refresh 분기 테스트 미커버. 필요 시 후속 처리.

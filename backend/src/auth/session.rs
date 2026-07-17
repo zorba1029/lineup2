@@ -106,7 +106,12 @@ impl SessionStore {
         let (Some(user_id), Some(access_jti)) = (user_id, access_jti) else {
             return Ok(None);
         };
-        let uid: u64 = user_id.parse().unwrap_or(0);
+        let Ok(uid) = user_id.parse::<u64>() else {
+            // 손상된 세션 해시 — user_sess:0 오염 대신 해시만 제거하고 없는 세션으로 취급
+            tracing::error!(sid, user_id, "corrupt session hash: unparseable user_id");
+            let _: () = conn.del(self.k_sess(sid)).await?;
+            return Ok(None);
+        };
         redis::pipe()
             .del(self.k_sess(sid))
             .srem(self.k_user(uid), sid)

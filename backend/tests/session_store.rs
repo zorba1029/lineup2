@@ -51,6 +51,36 @@ async fn list_and_owner_and_revoke_all() {
 }
 
 #[tokio::test]
+async fn revoke_with_corrupt_user_id_returns_none_and_cleans_hash() {
+    let url = std::env::var("REDIS_URL").unwrap_or_else(|_| "redis://localhost:6379".into());
+    let client = redis::Client::open(url.as_str()).unwrap();
+    let mut conn = redis::aio::ConnectionManager::new(client).await.unwrap();
+    let prefix = format!("test:{}:", uuid::Uuid::new_v4());
+    let store = SessionStore::new(conn.clone(), Arc::new(prefix.clone()));
+    // 손상 해시 직접 작성 (user_id가 숫자가 아님)
+    redis::pipe()
+        .hset_multiple(
+            format!("{prefix}sess:corrupt"),
+            &[
+                ("user_id", "not-a-number"),
+                ("cur_refresh_jti", "r"),
+                ("cur_access_jti", "a"),
+            ],
+        )
+        .query_async::<()>(&mut conn)
+        .await
+        .unwrap();
+    assert!(store.revoke("corrupt").await.unwrap().is_none());
+    // 해시가 정리됐는지
+    let exists: bool = redis::cmd("EXISTS")
+        .arg(format!("{prefix}sess:corrupt"))
+        .query_async(&mut conn)
+        .await
+        .unwrap();
+    assert!(!exists);
+}
+
+#[tokio::test]
 async fn deny_access_blocks_jti() {
     let s = store().await;
     assert!(!s.is_access_denied("j1", 9, chrono::Utc::now().timestamp()).await.unwrap());
