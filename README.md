@@ -4,10 +4,11 @@
 72시간 카운트다운, 2-step 빌려주기 시트, 거래 성사 시점에만 전화번호 공개, (동, 라인) 격리.
 Redis 세션 기반 토큰 관리(M7) — httpOnly refresh 쿠키, rotation + 재사용 감지, 서버 측 즉시 무효화.
 
-- 종합 플랜: [`PLAN.md`](./PLAN.md)
-- 진행 기록: [`dev-log.md`](./dev-log.md)
+- 종합 플랜: [`PLAN.md`](./PLAN.md) (M1~M6) · [`PLAN2.md`](./PLAN2.md) (M7 설계 & ADR)
+- 진행 기록: [`dev-log.md`](./dev-log.md) (M1~M6) · [`dev-m7-log.md`](./dev-m7-log.md) (M7)
+- 인증 구현 노트: [`access-refresh-token.md`](./access-refresh-token.md)
 - 협업 컨텍스트(Claude Code): [`CLAUDE.md`](./CLAUDE.md)
-- Repo: https://github.com/zorba1029/lineup
+- Repo: https://github.com/zorba1029/lineup2 — [lineup](https://github.com/zorba1029/lineup)(M6 시점 동결)에서 이력째 분기한 후속 저장소
 
 ## 기술 스택
 
@@ -51,7 +52,7 @@ pnpm dev                                                        # http://localho
 
 ```bash
 curl http://localhost:8080/healthz   # → ok
-curl http://localhost:8080/readyz    # → ready (DB 연결 정상)
+curl http://localhost:8080/readyz    # → ready (MySQL + Redis 연결 정상)
 ```
 
 브라우저에서 http://localhost:5173 접속 → 로그인 (시드 계정 사용 시 hong/1234 등).
@@ -117,9 +118,10 @@ pnpm build       # 프로덕션 빌드 (dist/)
 ## 디렉토리
 
 ```
-impl/
-├── PLAN.md / CLAUDE.md / dev-log.md / README.md
-├── docker-compose.yml          # MySQL 8 + Adminer
+impl2/
+├── PLAN.md / PLAN2.md / CLAUDE.md / README.md
+├── dev-log.md / dev-m7-log.md / access-refresh-token.md
+├── docker-compose.yml          # MySQL 8 + Redis 7 + Adminer
 ├── .env.example
 ├── backend/                    # Rust + axum
 │   ├── Cargo.toml / Cargo.lock
@@ -129,21 +131,24 @@ impl/
 │   │   ├── main.rs             # 진입점
 │   │   ├── bin/seed.rs         # cargo run --bin seed
 │   │   ├── auth/{password,jwt,extractor}.rs
+│   │   ├── auth/{session,cookie}.rs   # M7 — Redis SessionStore(Lua CAS) / refresh 쿠키 빌더
 │   │   ├── models/{user,request,offer}.rs
-│   │   ├── routes/{auth,requests,offers}.rs
+│   │   ├── routes/{auth,requests,offers}.rs   # auth: +logout-all/sessions API (M7)
 │   │   ├── tasks/expire.rs     # 60s interval 만료 처리
 │   │   └── util/{line,category}.rs
 │   └── tests/                  # #[sqlx::test] 통합 테스트
-│       ├── common/mod.rs
-│       └── {auth,requests,offers}_flow.rs
+│       ├── common/mod.rs       # call/call_full/쿠키 헬퍼
+│       ├── {auth,requests,offers}_flow.rs
+│       └── {session_store,token_flow}.rs      # M7 — rotation/재사용 감지/fail-closed
 └── frontend/                   # React + TS + Tailwind
     ├── package.json / pnpm-lock.yaml
     └── src/
         ├── main.tsx / App.tsx
         ├── components/{auth,layout,modals,nudge,post,sheets,timer}/
+        │                       # auth/RequireAuth: M7 silent refresh 부트스트랩
         ├── routes/             # 7개 페이지
         ├── features/{auth,requests,offers}/   # TanStack Query 훅
-        └── lib/                # api / auth / categories / time / 등
+        └── lib/                # api(쿠키 refresh) / auth(메모리 access) / categories / 등
 ```
 
 ## 마일스톤 진행
@@ -157,6 +162,7 @@ impl/
 - [x] **Post-M6 폴리시** — PostCard 시각 정리(좌측 status bar / 상단 pill / blink dot / 카테고리 통일), `pending_offer_count` list/detail 통합, `lent` 필터 확장(pending 포함), 3-tab segmented filter, NudgeBanner prototype 톤, ParticipantBadge
 - [x] **M7** Redis 토큰 수명주기 — Redis 인프라 배선, JWT 클레임 확장(jti/sid/iat), SessionStore(Lua CAS rotation + 재사용 감지 + watermark), httpOnly refresh 쿠키, refresh rotation + reuse 탐지, extractor denylist/watermark 검사(fail-closed 503), 서버 측 logout/logout-all/sessions API, FE 쿠키 전환(메모리 access + silent refresh)
 
-다음 phase: **AWS PoC 배포** — CloudFront + S3 (FE), EC2 + RDS (BE/DB), Route53 (DNS).
+AWS PoC 배포(CloudFront+S3 / EC2+RDS / Route53, Terraform)는 선행 repo [lineup](https://github.com/zorba1029/lineup)에서 완료·검증됨 — 산출물은 `infra/`·`aws-deploy/`에 보존.
+다음 후보: **PLAN2 §7 후속 항목** (refresh absolute cap, 유저당 세션 수 상한 등) 또는 **Redis 포함 AWS 재배포** (EC2 동거 or ElastiCache).
 
 검증 현황: `cargo test` **64/64** (단위 35 + 통합 29) · `cargo clippy --all-targets -- -D warnings` clean · `pnpm typecheck` / `pnpm build` clean (gzip ~105KB).
