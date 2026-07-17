@@ -218,4 +218,31 @@ accessToken이 Zustand 기본 merge로 **rehydrate되어 메모리에 부활**, 
 
 ---
 
-*(이후 태스크는 리뷰 승인 시점마다 추가)*
+---
+
+## 마무리 — M7 총평
+
+### 최종 테스트 수 (Task 10 기준 실측)
+
+| suite | 수 |
+|---|---|
+| 단위 (`cargo test --lib`) | 35 |
+| auth_flow | 6 |
+| offers_flow | 7 |
+| requests_flow | 3 |
+| session_store | 4 |
+| token_flow | 7 |
+| **통합 소계** | **27** |
+| **전체** | **62** |
+
+### 배운 점
+
+1. **Lua CAS 원자화** — `rotate()`의 검증·교체를 Lua 스크립트 한 블록에 넣어야 TOCTOU가 없다. 클라이언트측 READ-then-WRITE는 경쟁 구간이 생긴다. `SessionStore`가 Redis 명령을 모듈 밖으로 내보내지 않는 캡슐화가 이 원칙을 강제한다 (Task 3).
+2. **watermark `now+1` 처리** — `logout-all`이 watermark를 저장할 때 `iat ≤ watermark`를 사용하면 같은 초에 발급된 access 토큰이 통과한다. `now+1`로 저장해 동시각 발급 토큰까지 확실히 차단. 부작용(1초 미래 access도 막힐 수 있음)은 실용상 무해 (Task 8, PLAN2 §7 확정).
+3. **persist 스키마를 좁힐 때 반드시 키 버전을 올려라** — `partialize`는 쓰기만 제어하고, 기존 localStorage 저장분은 그대로 rehydrate된다. `linenb-auth` → `linenb-auth-v2` 승격 + 구버전 키 즉시 삭제로 두 겹 방어 (Task 9 Critical 수정).
+4. **보안 속성은 실제 HTTP 파이프라인을 통과한 값으로 단언하라** — 쿠키 빌더 unit 테스트만으로는 `HttpOnly / SameSite / Path / Max-Age`가 실제 응답 헤더에 실렸는지 검증이 안 된다. 통합 테스트에서 `Set-Cookie` 와이어 헤더를 파싱해 단언해야 한다 (Task 4 Important 수정).
+5. **임시 `#[allow(dead_code)]`는 최소 범위로** — 구조체 레벨 allow는 내부 필드의 미래 회귀까지 가린다. 필드 단위로 걸어야 구조체 다른 필드의 경고가 살아남는다 (Task 2 Important 수정).
+
+### PLAN2 §7 후속 항목 포인터
+
+PLAN2 §7의 "미결정" 항목 중 `watermark 초 단위 이슈`는 Task 8에서 `now+1`로 확정되어 구현에 반영됐다. 잔여 이월 항목(revoke_all TTL max(1) 가드 부재, list lazy 정리 UUID 관례 의존, `parse().unwrap_or(0)` 손상 데이터 묵음 처리)은 PLAN2 §7에 minor 항목으로 남아 있으며, AWS 배포 phase 이후 필요 시 처리한다.

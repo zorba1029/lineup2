@@ -215,3 +215,16 @@ stateless JWT는 **발급되면 `exp`까지 무조건 유효**하다. 서버가 
 - **나중에 필요해지면** 가성비 1순위는 방법 2번(`token_version` 컬럼) — refresh 테이블
   전체를 만들 필요 없이, 정수 컬럼 하나 + 검증 시 대조로 "비밀번호 변경 시 전 기기
   로그아웃"을 구현할 수 있다
+
+---
+
+## 9. M7 — Redis 세션 확장 (이 문서의 1~8절은 M6 시점 기준)
+
+M7에서 stateless 한계를 다음과 같이 해소했다. 설계 근거는 `PLAN2.md` (ADR-1~5).
+
+- **클레임**: `jti`(토큰 ID) / `sid`(세션=family) / `iat` 추가 — `auth/jwt.rs`
+- **세션 스토어**: `auth/session.rs` — `sess:{sid}` / `user_sess:{uid}` / `deny:jti` / `deny:user` 4키, rotation은 Lua CAS
+- **refresh**: httpOnly 쿠키(`auth/cookie.rs`) + 1회용 rotation. 옛 jti 재사용 → family 폐기 (`token_reuse_detected`)
+- **logout**: 세션 삭제 + 현재 access jti denylist + removal 쿠키 — 이제 서버가 실제로 무효화한다
+- **logout-all / sessions API**: watermark(`deny:user`)로 흩어진 access 일괄 차단
+- **extractor**: JWT 검증 후 denylist/watermark 1 round-trip 검사, Redis 장애 시 503 fail-closed

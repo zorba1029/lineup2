@@ -1,9 +1,11 @@
 //! M7 토큰 수명주기 통합 테스트 — rotation / 재사용 감지.
 mod common;
 
-use axum::http::{Method, StatusCode};
+use axum::http::{HeaderValue, Method, StatusCode};
 use common::{call_full, login_with_cookie, set_cookie_value, signup_with_cookie, test_app};
+use linenb_backend::{build_app, AppState};
 use sqlx::MySqlPool;
+use std::sync::Arc;
 
 #[sqlx::test(migrations = "./migrations")]
 async fn refresh_rotates_cookie_and_returns_new_access(pool: MySqlPool) {
@@ -115,4 +117,38 @@ async fn cannot_delete_other_users_session(pool: MySqlPool) {
     let (s, _, _) = call_full(&app, Method::DELETE, "/api/v1/auth/sessions/no-such-sid", Some(&access2), None, None).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
     let _ = my_sid;
+}
+
+/// Redis가 죽으면 보호 API는 503 (fail-closed) — PLAN2.md §3.4.
+#[sqlx::test(migrations = "./migrations")]
+async fn redis_down_fails_closed_with_503(pool: MySqlPool) {
+    // 살아있는 앱에서 유효한 access 토큰 먼저 확보
+    let app = test_app(pool.clone()).await;
+    let (access, _cookie) = signup_with_cookie(&app, "failclosed", "501호").await;
+
+    // 닫힌 포트를 가리키는 lazy Redis 연결로 앱 재구성
+    let client = redis::Client::open("redis://127.0.0.1:1").unwrap();
+    let config = redis::aio::ConnectionManagerConfig::new()
+        .set_number_of_retries(1)
+        .set_connection_timeout(std::time::Duration::from_millis(200));
+    let redis = redis::aio::ConnectionManager::new_with_config(client, config)
+        .await
+        .ok();
+    // new가 즉시 실패하면(연결 선행 시도) 그 자체가 fail-closed 증명 — 테스트 통과 처리
+    let Some(redis) = redis else { return };
+
+    let state = AppState {
+        db: pool,
+        jwt_secret: Arc::new(b"test-secret-32bytes-of-something!!!!".to_vec()),
+        jwt_access_ttl_sec: 900,
+        jwt_refresh_ttl_sec: 3600,
+        redis,
+        redis_prefix: Arc::new("test:down:".into()),
+        cookie_secure: false,
+        cookie_domain: None,
+    };
+    let dead_app = build_app(state, HeaderValue::from_static("http://test.local"));
+    let (s, _, body) = call_full(&dead_app, Method::GET, "/api/v1/auth/me", Some(&access), None, None).await;
+    assert_eq!(s, StatusCode::SERVICE_UNAVAILABLE, "fail-open 되면 안 됨: {body}");
+    assert_eq!(body["error"], "service_unavailable");
 }

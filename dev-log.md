@@ -559,3 +559,5 @@ M3에서 `RequestPublic`을 처음에 camelCase로 작성했다가 FE가 이미 
 테스트 진행: 21(M2) → 28(+M3) → 30(+M4) → 30(M5) → 42(+M6 통합 12) → **46(+post-M6 폴리시 unit 1 + integration 3)**.
 
 빌드 사이즈(FE): 305KB(M2) → 324KB(+M3) → 343KB(+M4) → 347KB(+M5) → 347KB(M6) → **348KB(post-M6)**. gzip 93→98→101→102→102→103KB.
+
+> M7 (Redis 토큰 수명주기, 2026-07-17)은 별도 로그 참조: dev-m7-log.md
