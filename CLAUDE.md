@@ -19,7 +19,8 @@ git 이력째 분기한 후속 저장소다. **`../impl`은 수정 금지.**
    - §7 후속 항목 (미결정 + accept-as-is 이월분)
 2. **`./PLAN.md`** ─ M1~M6 종합 플랜 (도메인 엔티티, MySQL DDL, REST API, 화면 12개).
 3. **`./dev-m7-log.md`** ─ M7 태스크별 구현·리뷰 기록 (교훈 포함). M1~M6은 `dev-log.md`.
-4. **`./access-refresh-token.md`** ─ 인증 구현 위치 참조 (§1~8은 M6 시점, §9가 M7 요약).
+4. **`./access-refresh-token2.md`** ─ M7 인증 구현 위치 참조 (file:line, 수명주기 플로우,
+   에러 계약, 테스트 맵). M6 stateless 시절은 `access-refresh-token.md`(역사 기록).
 
 ## 3. 기술 스택
 

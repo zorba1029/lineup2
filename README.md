@@ -6,7 +6,7 @@ Redis 세션 기반 토큰 관리(M7) — httpOnly refresh 쿠키, rotation + �
 
 - 종합 플랜: [`PLAN.md`](./PLAN.md) (M1~M6) · [`PLAN2.md`](./PLAN2.md) (M7 설계 & ADR)
 - 진행 기록: [`dev-log.md`](./dev-log.md) (M1~M6) · [`dev-m7-log.md`](./dev-m7-log.md) (M7)
-- 인증 구현 노트: [`access-refresh-token.md`](./access-refresh-token.md)
+- 인증 구현 노트: [`access-refresh-token2.md`](./access-refresh-token2.md) (M7 현행) · [`access-refresh-token.md`](./access-refresh-token.md) (M6 stateless, 역사)
 - 협업 컨텍스트(Claude Code): [`CLAUDE.md`](./CLAUDE.md)
 - Repo: https://github.com/zorba1029/lineup2 — [lineup](https://github.com/zorba1029/lineup)(M6 시점 동결)에서 이력째 분기한 후속 저장소
 
