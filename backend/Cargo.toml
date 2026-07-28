@@ -21,7 +21,7 @@ argon2             = "0.5"
 thiserror          = "1"
 anyhow             = "1"
 tracing            = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter", "chrono"] }
 dotenvy            = "0.15"
 validator          = { version = "0.18", features = ["derive"] }
 redis              = { version = "0.27", features = ["tokio-comp", "connection-manager"] }
