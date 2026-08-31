@@ -1,0 +1,75 @@
+# 라인이웃 — Jenkins CI/CD 실습 로드맵
+
+로컬 맥북에서 **Jenkins 설치부터 파이프라인까지 실전처럼 손으로** 밟아보는 학습 기록.
+진행 방식: Claude는 가이드(설명 + 실행할 명령 제공), 실행은 사용자가 직접. 각 Phase 완료 시 체크.
+
+## 목표
+
+- Jenkins를 **Docker 컨테이너**로 운영하며 CI/CD 전 과정을 실전처럼 경험
+- 앱(backend/frontend)을 **컨테이너화**하고 Jenkins 파이프라인으로 빌드·배포
+- DB(MySQL)·Redis는 기존처럼 Docker (`../docker-compose.yml`)
+- 실전 관행대로 **backend / frontend 파이프라인을 분리** (수명주기가 다름)
+
+## 현재 상태 (시작 시점)
+
+| 항목 | 상태 |
+|---|---|
+| Docker / Compose | ✅ 있음 (Docker 29.4, Compose v5.1, OrbStack) |
+| MySQL·Redis·Adminer | ✅ Docker (`docker-compose.yml`) |
+| 앱 컨테이너화 | ❌ 없음 — 개발 시 backend/frontend는 로컬 터미널 실행 |
+| Dockerfile (backend/frontend) | ❌ 없음 → Phase 3, 8에서 작성 |
+| Jenkins | ❌ 미설치 → Phase 1에서 Docker로 설치 |
+
+## 아키텍처 (완성 시)
+
+```
+┌──────────────────── 로컬 맥북 (Docker / OrbStack) ────────────────────┐
+│                                                                        │
+│   ┌─────────────┐    docker.sock (DooD)    ┌──────────────────────┐   │
+│   │   Jenkins   │ ───────────────────────► │  host Docker 데몬     │   │
+│   │ (컨테이너)  │   "이미지 빌드/컨테이너   │  - 앱 이미지 빌드     │   │
+│   │  :8090      │    실행해줘"              │  - 앱 컨테이너 실행   │   │
+│   └─────────────┘                          └──────────────────────┘   │
+│         │ git clone                                  │                 │
+│         ▼                                            ▼                 │
+│   GitHub: zorba1029/lineup2          ┌───────────────────────────┐    │
+│                                      │ linenb-mysql / linenb-redis│    │
+│                                      │  (기존 compose)            │    │
+│                                      └───────────────────────────┘    │
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+- **DooD (Docker-outside-of-Docker)**: Jenkins 컨테이너에 host의 `/var/run/docker.sock`을
+  마운트 → Jenkins가 내리는 docker 명령을 host Docker 데몬이 실제로 수행. 로컬 학습의 표준.
+- Jenkins UI는 host **8090** 포트 (앱 backend가 쓰는 8080과 충돌 방지).
+
+## 기술 선택 (진행하며 이유 설명)
+
+| 결정 | 선택 | 근거 |
+|---|---|---|
+| Jenkins의 Docker 접근 | **DooD** (socket 마운트) | 로컬 학습 표준, 기존 mysql/redis와 자연 연동 |
+| 소스/트리거 | **수동 → Poll SCM** 점진 | 실전 감각을 단계적으로. Phase 4 수동, Phase 7 자동화 |
+| 테스트 깊이 | **통합 전체 64개 + clippy** | "CI에서 DB 의존 테스트를 어떻게 돌리나"가 핵심 학습 |
+| 파이프라인 분리 | **backend / frontend 별도 잡** | 실전 관행 (서비스 vs 정적자산) |
+
+## Phase 체크리스트
+
+- [x] **Phase 0** — 전체 그림 이해 + 로드맵 합의
+- [x] **Phase 1** — Jenkins를 Docker 컨테이너로 띄우기 → [phase-01-run-jenkins.md](phase-01-run-jenkins.md)
+- [x] **Phase 2** — Jenkins가 Docker를 쓸 수 있게 (DooD) → [phase-02-dood.md](phase-02-dood.md)
+- [x] **Phase 3** — 백엔드 컨테이너화 (Dockerfile, 손으로 build/run 먼저) → [phase-03-backend-dockerfile.md](phase-03-backend-dockerfile.md)
+- [ ] **Phase 4** — 백엔드 파이프라인 (Jenkinsfile, 수동 트리거로 첫 성공) → [phase-04-backend-pipeline.md](phase-04-backend-pipeline.md)
+- [ ] **Phase 5** — 테스트 스테이지 (MySQL+Redis 붙여 통합 64개 + clippy)
+- [ ] **Phase 6** — 배포 + 스모크테스트 스테이지 (`/readyz`)
+- [ ] **Phase 7** — 트리거 자동화 (수동 → Poll SCM → 옵션 webhook)
+- [ ] **Phase 8** — 프론트엔드 파이프라인 (별도 잡, nginx)
+- [ ] **Phase 9** — 회고 (실전과의 차이: 레지스트리·자격증명·멀티환경)
+
+## 진행 로그
+
+| 날짜 | Phase | 내용 |
+|---|---|---|
+| 2026-08-31 | 0 | 로드맵 합의, `cicd/` 디렉토리 생성 |
+| 2026-08-31 | 1 | Jenkins `lts-jdk21` 컨테이너 기동(:8090), `jenkins_home` 볼륨, suggested plugins + 관리자 계정 생성 완료 |
+| 2026-08-31 | 2 | `linenb-jenkins` 커스텀 이미지(docker CLI 포함) 직접 작성·빌드, `docker.sock` 마운트 + `-u root`로 재생성. `docker exec jenkins docker ps`로 host의 mysql/redis 확인 → DooD 성공. 볼륨 유지 확인 |
+| 2026-08-31 | 3 | backend 멀티스테이지 `Dockerfile` + `.dockerignore` 직접 작성. `.dockerignore` 누락으로 5.47GB 컨텍스트 전송 겪고 수정(→2.53kB). 이미지 106MB. `impl2_default` 네트워크에 붙여 실행 → `/readyz` ready 확인 |
