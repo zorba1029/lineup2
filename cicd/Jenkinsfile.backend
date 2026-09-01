@@ -23,14 +23,14 @@ pipeline {
             steps {
                 sh '''
                     docker run --rm \
-                        --network impl2_default \
-                        -v jenkins_home:/var/jenkins_home \
-                        -v cargo_registry:/usr/local/cargo/registry \
-                        -w "$WORKSPACE/backend" \
-                        -e DATABASE_URL=mysql://root:dev@linenb-mysql:3306/linenb \
-                        -e REDIS_URL=redis://linenb-redis:6379 \
-                        rust:1-bookworm \
-                        sh -c "cargo clippy --all-targets -- -D warnings && cargo test"
+                      --network impl2_default \
+                      -v jenkins_home:/var/jenkins_home \
+                      -v cargo_registry:/usr/local/cargo/registry \
+                      -w "${WORKSPACE}/backend" \
+                      -e DATABASE_URL=mysql://root:dev@linenb-mysql:3306/linenb \
+                      -e REDIS_URL=redis://linenb-redis:6379 \
+                      rust:1-bookworm \
+                      sh -c "rustup component add clippy && cargo clippy --all-targets -- -D warnings && cargo test"
                 '''
             }
         }

@@ -72,12 +72,7 @@ docker exec jenkins cat /var/jenkins_home/secrets/initialAdminPassword
 4. **Create First Admin User** → 아이디/비밀번호/이름/이메일 입력 (직접 정한 값 — 기억해둘 것)
 5. **Instance Configuration** → Jenkins URL은 기본값(`http://localhost:8090/`) 그대로 → Save and Finish
 6. **Start using Jenkins** → 대시보드 도달
-```
-아이디: zorbahouse
-비밀번호: love*1029
-이름: HeungMook Choi
-이메일: zorbahouse@gmail.com
-```
+
 ---
 
 ## 완료 기준 (Definition of Done)

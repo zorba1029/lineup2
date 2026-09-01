@@ -58,8 +58,8 @@
 - [x] **Phase 1** — Jenkins를 Docker 컨테이너로 띄우기 → [phase-01-run-jenkins.md](phase-01-run-jenkins.md)
 - [x] **Phase 2** — Jenkins가 Docker를 쓸 수 있게 (DooD) → [phase-02-dood.md](phase-02-dood.md)
 - [x] **Phase 3** — 백엔드 컨테이너화 (Dockerfile, 손으로 build/run 먼저) → [phase-03-backend-dockerfile.md](phase-03-backend-dockerfile.md)
-- [ ] **Phase 4** — 백엔드 파이프라인 (Jenkinsfile, 수동 트리거로 첫 성공) → [phase-04-backend-pipeline.md](phase-04-backend-pipeline.md)
-- [ ] **Phase 5** — 테스트 스테이지 (MySQL+Redis 붙여 통합 64개 + clippy)
+- [x] **Phase 4** — 백엔드 파이프라인 (Jenkinsfile, 수동 트리거로 첫 성공) → [phase-04-backend-pipeline.md](phase-04-backend-pipeline.md)
+- [ ] **Phase 5** — 테스트 스테이지 (MySQL+Redis 붙여 통합 64개 + clippy) → [phase-05-test-stage.md](phase-05-test-stage.md)
 - [ ] **Phase 6** — 배포 + 스모크테스트 스테이지 (`/readyz`)
 - [ ] **Phase 7** — 트리거 자동화 (수동 → Poll SCM → 옵션 webhook)
 - [ ] **Phase 8** — 프론트엔드 파이프라인 (별도 잡, nginx)
@@ -73,3 +73,4 @@
 | 2026-08-31 | 1 | Jenkins `lts-jdk21` 컨테이너 기동(:8090), `jenkins_home` 볼륨, suggested plugins + 관리자 계정 생성 완료 |
 | 2026-08-31 | 2 | `linenb-jenkins` 커스텀 이미지(docker CLI 포함) 직접 작성·빌드, `docker.sock` 마운트 + `-u root`로 재생성. `docker exec jenkins docker ps`로 host의 mysql/redis 확인 → DooD 성공. 볼륨 유지 확인 |
 | 2026-08-31 | 3 | backend 멀티스테이지 `Dockerfile` + `.dockerignore` 직접 작성. `.dockerignore` 누락으로 5.47GB 컨텍스트 전송 겪고 수정(→2.53kB). 이미지 106MB. `impl2_default` 네트워크에 붙여 실행 → `/readyz` ready 확인 |
+| 2026-08-31 | 4 | `cicd/Jenkinsfile.backend`(Declarative Pipeline) 작성·push. GitHub PAT → Jenkins Credentials(`github-lineup2`). Pipeline 잡 `linenb-backend`(SCM) 생성, Build Now #1 SUCCESS — clone→docker build(DooD)→`linenb-backend:1`. (Jenkins는 레거시 빌더라 로컬 BuildKit과 이미지 ID 상이) |
