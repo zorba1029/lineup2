@@ -17,36 +17,36 @@ pipeline {
                 sh 'docker version'                 //  DooD 동작 확인
                 echo "Build #${env.BUILD_NUMBER}"   // Jenkins 내장 변수
             }
-            stage('Build Image') {
-                steps {
-                    sh "docker build -t ${IMAGE}:${env.BUILD_NUMBER} -t ${IMAGE}:latest frontend"   // Dockerfile 경로 지정
-                }
+        }
+        stage('Build Image') {
+            steps {
+                sh "docker build -t ${IMAGE}:${env.BUILD_NUMBER} -t ${IMAGE}:latest frontend"   // Dockerfile 경로 지정
             }
-            stage('Deploy') {
-                steps {
-                    sh '''
-                        docker rm -f linenb-frontend || true
-                        docker run -d \
-                          --name linenb-frontend \
-                          --network impl2_default \
-                          -p 8082:80 \
-                          $linenb-frontend:latest
-                    '''
-                }
+        }
+        stage('Deploy') {
+            steps {
+                sh '''
+                    docker rm -f linenb-frontend || true
+                    docker run -d \
+                        --name linenb-frontend \
+                        --network impl2_default \
+                        -p 8082:80 \
+                        $linenb-frontend:latest
+                '''
             }
-            stage('Smoke Test') {
-                steps {
-                    sh '''
-                        for i in $(seq 1 15); do
-                            if docker run -rm --network impl2_default curlimages/curl:latest \
-                                 -sSf http://linenb-frontend:80/ -o /dev/null; then
-                                echo " -> frontend OK"; exit 0
-                            fi
-                            echo "  retry $i"; sleep 2
-                        done
-                        echo "-> frontend FAIL"; exit 1
-                    '''
-                }
+        }
+        stage('Smoke Test') {
+            steps {
+                sh '''
+                    for i in $(seq 1 15); do
+                        if docker run -rm --network impl2_default curlimages/curl:latest \
+                                -sSf http://linenb-frontend:80/ -o /dev/null; then
+                            echo " -> frontend OK"; exit 0
+                        fi
+                        echo "  retry $i"; sleep 2
+                    done
+                    echo "-> frontend FAIL"; exit 1
+                '''
             }
         }
     }
