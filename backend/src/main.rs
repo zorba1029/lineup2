@@ -15,7 +15,8 @@ async fn main() -> anyhow::Result<()> {
             tracing_subscriber::EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| "info,sqlx=warn,tower_http=info".into()),
         )
-        .with_timer(tracing_subscriber::fmt::time::ChronoLocal::rfc_3339()) //-- RFC 3339 타임스탬프
+        //-- RFC 3339 타임스탬프, 로컬타임으로 로그메시지 시간 표시/기록
+        .with_timer(tracing_subscriber::fmt::time::ChronoLocal::rfc_3339()) 
         .init();
 
     let cfg = config::load()?;
