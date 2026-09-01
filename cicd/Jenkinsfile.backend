@@ -6,6 +6,11 @@ pipeline {
         disableConcurrentBuilds()   // 같은 job 동시 빌드 방지
     }
 
+    # Poll SCM 설정은 Jenkinsfile이 있는 repo에서만 동작함. 다른 repo는 Poll SCM 설정을 해도 동작하지 않음.
+    triggers {
+        pollSCM('H/2 * * * *')   // 약 2분마다 Github 변경 확인 
+    }
+    
     environment {
         // 환경변수 설정
         IMAGE = 'linenb-backend'    // 이미지 이름
