@@ -34,9 +34,46 @@ pipeline {
                 '''
             }
         }
+
         stage("Build Image") {
             steps {
                 sh "docker build -t ${IMAGE}:${env.BUILD_NUMBER} -t ${IMAGE}:latest backend"   // Dockerfile 경로 지정
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                sh '''
+                    docker rm -f linenb-backend || true
+                    docker run -d \
+                        --name linenb-backend \
+                        --network impl2_default \
+                        -p 8080:8080 \
+                        -e DATABASE_URL=mysql://root:dev@linenb-mysql:3306/linenb \
+                        -e REDIS_URL=redis://linenb-redis:6379 \
+                        -e JWT_SECRET=local-dev-secret-at-least-32-bytes-long \
+                        -e JWT_ACCESS_TTL_SEC=900 \
+                        -e JWT_REFRESH_TTL_SEC=2592000 \
+                        -e CORS_ORIGIN=http://localhost:5173 \
+                        -e COOKIE_SECURE=false \
+                        linenb-backend:latest
+                '''
+            }
+        }
+
+        stage('Smoke Test') {
+            steps {
+                sh '''
+                    echo "waiting for /readyz ..."
+                    for i in ${seq 1 20); do
+                        if docker run --rm --network impl2_default curlimages/curl:latest \
+                            -fsS http://linenb-backend:8080/readyz; then
+                           echo " -> readyz OK"; exit 0
+                        fi
+                        echo "   retry $i"; sleep 2
+                    done
+                    echo " -> readyz FAILED"; exit 1
+                '''
             }
         }
     }
