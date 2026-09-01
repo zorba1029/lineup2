@@ -27,11 +27,10 @@ pipeline {
             steps {
                 sh '''
                     docker rm -f linenb-frontend || true
-                    docker run -d \
-                        --name linenb-frontend \
-                        --network impl2_default \
-                        -p 8082:80 \
-                        $linenb-frontend:latest
+                    docker run -d --name linenb-frontend \
+                      --network impl2_default \
+                      -p 8082:80 \
+                      linenb-frontend:latest
                 '''
             }
         }
