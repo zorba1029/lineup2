@@ -61,8 +61,8 @@
 - [x] **Phase 4** — 백엔드 파이프라인 (Jenkinsfile, 수동 트리거로 첫 성공) → [phase-04-backend-pipeline.md](phase-04-backend-pipeline.md)
 - [x] **Phase 5** — 테스트 스테이지 (MySQL+Redis 붙여 통합 64개 + clippy) → [phase-05-test-stage.md](phase-05-test-stage.md)
 - [x] **Phase 6** — 배포 + 스모크테스트 스테이지 (`/readyz`) → [phase-06-deploy-smoke.md](phase-06-deploy-smoke.md)
-- [ ] **Phase 7** — 트리거 자동화 (수동 → Poll SCM → 옵션 webhook) → [phase-07-triggers.md](phase-07-triggers.md)
-- [ ] **Phase 8** — 프론트엔드 파이프라인 (별도 잡, nginx)
+- [x] **Phase 7** — 트리거 자동화 (수동 → Poll SCM → 옵션 webhook) → [phase-07-triggers.md](phase-07-triggers.md)
+- [ ] **Phase 8** — 프론트엔드 파이프라인 (별도 잡, nginx) → [phase-08-frontend-pipeline.md](phase-08-frontend-pipeline.md)
 - [ ] **Phase 9** — 회고 (실전과의 차이: 레지스트리·자격증명·멀티환경)
 
 ## 진행 로그
@@ -76,3 +76,4 @@
 | 2026-08-31 | 4 | `cicd/Jenkinsfile.backend`(Declarative Pipeline) 작성·push. GitHub PAT → Jenkins Credentials(`github-lineup2`). Pipeline 잡 `linenb-backend`(SCM) 생성, Build Now #1 SUCCESS — clone→docker build(DooD)→`linenb-backend:1`. (Jenkins는 레거시 빌더라 로컬 BuildKit과 이미지 ID 상이) |
 | 2026-08-31 | 5 | Test 스테이지: `rust` 이미지에 clippy 미포함→`rustup component add clippy` 선행. `jenkins_home` 볼륨 공유(DooD 워크스페이스 전달) + `impl2_default`로 통합테스트. **64 passed**. 품질게이트(테스트 실패 시 Build 스킵) 확인. ⚠️보안: phase-01에 Jenkins 관리자 비번이 c47f67a로 push됨→워킹트리 제거+비번 로테이션 권고 |
 | 2026-08-31 | 6 | Deploy + Smoke test 스테이지. DooD로 host에 형제 컨테이너 배포(Phase3 수동본 대체), 일회용 `curlimages/curl`로 `/readyz`→OK. **5스테이지 그린 = CD 완성**(트리거는 아직 수동). JWT_SECRET 평문은 Phase 9에서 credentials로 개선 예정 |
+| 2026-08-31 | 7 | `triggers { pollSCM('H/2 * * * *') }` 추가. "triggers는 최초 1회 실행 후 등록" 함정 확인. main.rs 변경 push → **"Started by an SCM change"** 자동 빌드 확인. **백엔드 CI/CD end-to-end 자동화 완성** |
