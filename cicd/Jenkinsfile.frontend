@@ -38,7 +38,7 @@ pipeline {
             steps {
                 sh '''
                     for i in $(seq 1 15); do
-                        if docker run -rm --network impl2_default curlimages/curl:latest \
+                        if docker run --rm --network impl2_default curlimages/curl:latest \
                                 -sSf http://linenb-frontend:80/ -o /dev/null; then
                             echo " -> frontend OK"; exit 0
                         fi
