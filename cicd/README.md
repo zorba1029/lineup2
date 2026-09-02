@@ -64,6 +64,7 @@
 - [x] **Phase 7** — 트리거 자동화 (수동 → Poll SCM → 옵션 webhook) → [phase-07-triggers.md](phase-07-triggers.md)
 - [x] **Phase 8** — 프론트엔드 파이프라인 (별도 잡, nginx) → [phase-08-frontend-pipeline.md](phase-08-frontend-pipeline.md)
 - [x] **Phase 9** — 회고 (실전과의 차이: 레지스트리·자격증명·멀티환경) → [phase-09-retrospective.md](phase-09-retrospective.md)
+- [x] **Phase 10 (보너스)** — monorepo 경로 필터 (불필요한 빌드 막기) → [phase-10-path-filters.md](phase-10-path-filters.md)
 
 ## 진행 로그
 
@@ -79,3 +80,4 @@
 | 2026-08-31 | 7 | `triggers { pollSCM('H/2 * * * *') }` 추가. "triggers는 최초 1회 실행 후 등록" 함정 확인. main.rs 변경 push → **"Started by an SCM change"** 자동 빌드 확인. **백엔드 CI/CD end-to-end 자동화 완성** |
 | 2026-09-01 | 8 | 프론트 파이프라인(별도 잡): `node:20`+corepack pnpm — 최신 pnpm11이 Node22요구로 실패→`pnpm@10.30.3` 고정. nginx 멀티스테이지(정적+`/api` 리버스프록시→CORS 회피, SPA 폴백). `linenb-frontend:5` 4스테이지 그린, 브라우저 로그인 확인. 재부팅 후 backend 자동재시작 안됨(restart 정책 부재) 발견 |
 | 2026-09-01 | 9 | 회고 작성. 전체 그림·개념 정리·실전 개선안 11개(재시작 정책·시크릿 credentials·레지스트리·원격배포·에이전트·캐시·webhook·롤백·정리·브랜치전략·히스토리 시크릿). **로드맵 9단계 전부 완료** |
+| 2026-09-02 | 10 | (보너스) monorepo 경로 필터. ① Git Included Regions(잡별 `backend/.*`·`frontend/.*`)로 트리거 분리 — frontend push에 backend 안 뜸 확인(초기 double-trigger는 설정 적용 전 과도기였음). ② `when { changeset }`로 스테이지 필터 — Jenkinsfile-only 변경+Included Regions baseline 어긋나면 스킵되는 finicky함 목격, 실제 소스 변경 시 정상 실행 확인. 결론: **①이 신뢰 주 방어선, ②는 보조** |
