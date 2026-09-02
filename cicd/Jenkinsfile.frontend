@@ -19,11 +19,15 @@ pipeline {
             }
         }
         stage('Build Image') {
+            // Phase-10: when { changeset } (스테이지 계층)  // frontend 관련 파일 변경시에만 실행
+            when { anyOf { changeset "frontend/**"; changeset "cicd/Jenkinsfile.frontend" } }
             steps {
                 sh "docker build -t ${IMAGE}:${env.BUILD_NUMBER} -t ${IMAGE}:latest frontend"   // Dockerfile 경로 지정
             }
         }
         stage('Deploy') {
+            // Phase-10: when { changeset } (스테이지 계층)  // frontend 관련 파일 변경시에만 실행
+            when { anyOf { changeset "frontend/**"; changeset "cicd/Jenkinsfile.frontend" } }
             steps {
                 sh '''
                     docker rm -f linenb-frontend || true
@@ -35,6 +39,8 @@ pipeline {
             }
         }
         stage('Smoke Test') {
+            // Phase-10: when { changeset } (스테이지 계층)  // frontend 관련 파일 변경시에만 실행
+            when { anyOf { changeset "frontend/**"; changeset "cicd/Jenkinsfile.frontend" } }
             steps {
                 sh '''
                     for i in $(seq 1 15); do

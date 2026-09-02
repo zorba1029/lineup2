@@ -25,6 +25,8 @@ pipeline {
         }
 
         stage('Test') {
+            // Phase-10: when { changeset } (스테이지 계층) // backend 관련 파일 변경시에만 실행
+            when { anyOf { changeset "backend/**"; changeset "cicd/Jenkinsfile.backend" } }
             steps {
                 sh '''
                     docker run --rm \
@@ -41,12 +43,16 @@ pipeline {
         }
 
         stage("Build Image") {
+            // Phase-10: when { changeset } (스테이지 계층)  // backend 관련 파일 변경시에만 실행
+            when { anyOf { changeset "backend/**"; changeset "cicd/Jenkinsfile.backend" } }
             steps {
                 sh "docker build -t ${IMAGE}:${env.BUILD_NUMBER} -t ${IMAGE}:latest backend"   // Dockerfile 경로 지정
             }
         }
 
         stage('Deploy') {
+            // Phase-10: when { changeset } (스테이지 계층)  // backend 관련 파일 변경시에만 실행
+            when { anyOf { changeset "backend/**"; changeset "cicd/Jenkinsfile.backend" } }
             steps {
                 sh '''
                     docker rm -f linenb-backend || true
@@ -67,6 +73,8 @@ pipeline {
         }
 
         stage('Smoke Test') {
+            // Phase-10: when { changeset } (스테이지 계층)  // backend 관련 파일 변경시에만 실행
+            when { anyOf { changeset "backend/**"; changeset "cicd/Jenkinsfile.backend" } }
             steps {
                 sh '''
                     echo "waiting for /readyz ..."
